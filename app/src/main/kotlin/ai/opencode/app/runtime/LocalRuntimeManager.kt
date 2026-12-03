@@ -902,7 +902,7 @@ class LiveLocalRuntimeClient(
         if (RuntimeInstallStep.InstallPackages in repaired && !areCorePackageBinariesPresent()) {
             repaired.remove(RuntimeInstallStep.InstallPackages)
         }
-        if (RuntimeInstallStep.InstallOpenCode in repaired && !opencodeBinaryFile.exists()) {
+        if (RuntimeInstallStep.InstallOpenCode in repaired && !resolvedCliBinary().exists()) {
             repaired.remove(RuntimeInstallStep.InstallOpenCode)
         }
         if (isRootfsIntact()) {
