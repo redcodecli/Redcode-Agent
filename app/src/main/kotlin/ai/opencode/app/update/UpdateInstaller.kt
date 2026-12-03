@@ -1,5 +1,6 @@
 package ai.opencode.app.update
 
+import ai.opencode.app.R
 import ai.opencode.core.dependencies.dependency
 import ai.opencode.core.log.AppLog
 import ai.opencode.core.scene.ActiveScene
@@ -131,7 +132,7 @@ class AndroidUpdateInstallPlatform(
         val context = contextProvider()
         val activity = ActiveScene.activity(null)
         return runCatching {
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.updatefiles", apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -188,6 +189,8 @@ class UpdateInstaller(
         }
     }
 }
+
+class UpdateFileProvider : FileProvider(R.xml.file_paths)
 
 class UpdateInstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {

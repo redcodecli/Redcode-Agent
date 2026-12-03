@@ -98,8 +98,8 @@
             android:exported="false" />
 
         <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:name=".update.UpdateFileProvider"
+            android:authorities="${applicationId}.updatefiles"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
