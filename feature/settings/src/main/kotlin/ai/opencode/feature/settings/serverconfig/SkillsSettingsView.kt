@@ -236,36 +236,33 @@ private fun SkillEditorPopup(
         title = title,
         onDismiss = { send(ServerConfigFeature.Action.SkillEditorDismissed) },
     ) {
-        ConfigFieldBlock(label = stringResource(R.string.settings_skills_field_name)) {
-            OpenCodeTextField(
-                value = editor.name,
-                onValueChange = { send(ServerConfigFeature.Action.SkillEditorChanged(editor.copy(name = it))) },
-                placeholder = "Code Auditor",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        ConfigFieldBlock(label = stringResource(R.string.settings_skills_field_desc)) {
-            OpenCodeTextField(
-                value = editor.description,
-                onValueChange = { send(ServerConfigFeature.Action.SkillEditorChanged(editor.copy(description = it))) },
-                placeholder = "Use when auditing API security or inputs",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        ConfigFieldBlock(label = stringResource(R.string.settings_skills_field_body)) {
-            OpenCodeTextField(
-                value = editor.instructions,
-                onValueChange = { send(ServerConfigFeature.Action.SkillEditorChanged(editor.copy(instructions = it))) },
-                placeholder = "## Workflow\n1. Inspect entrypoints...",
-                singleLine = false,
-                minLines = 5,
-                maxLines = 12,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-            )
-        }
-        editor.error?.let { ConfigErrorBanner(message = it) }
+        OpenCodeTextField(
+            value = editor.name,
+            onValueChange = { send(ServerConfigFeature.Action.SkillEditorChanged(editor.copy(name = it))) },
+            label = stringResource(R.string.settings_skills_field_name),
+            placeholder = "Code Auditor",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OpenCodeTextField(
+            value = editor.description,
+            onValueChange = { send(ServerConfigFeature.Action.SkillEditorChanged(editor.copy(description = it))) },
+            label = stringResource(R.string.settings_skills_field_desc),
+            placeholder = "Use when auditing API security or inputs",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OpenCodeTextField(
+            value = editor.instructions,
+            onValueChange = { send(ServerConfigFeature.Action.SkillEditorChanged(editor.copy(instructions = it))) },
+            label = stringResource(R.string.settings_skills_field_body),
+            placeholder = "## Workflow\n1. Inspect entrypoints...",
+            singleLine = false,
+            minLines = 5,
+            maxLines = 12,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+        )
+        PopupInlineError(editor.error)
         PopupButtonRow(
             primaryLabel = stringResource(R.string.settings_config_save),
             secondaryLabel = stringResource(ai.opencode.core.R.string.common_cancel),

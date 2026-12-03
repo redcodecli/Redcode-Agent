@@ -20,6 +20,7 @@ import ai.opencode.feature.settings.SettingsDivider
 import ai.opencode.feature.settings.SettingsFeature
 import ai.opencode.feature.settings.SettingsPageScaffold
 import ai.opencode.feature.settings.SettingsRowFrame
+import ai.opencode.feature.settings.SettingsSegmentedControl
 import ai.opencode.feature.settings.SettingsStore
 import ai.opencode.feature.settings.SettingsText
 import ai.opencode.feature.settings.SettingsTint
@@ -753,67 +754,65 @@ private fun CustomProviderPopup(
         title = stringResource(R.string.settings_custom_provider_title),
         onDismiss = { send(ServerConfigFeature.Action.CustomProviderDismissed) },
     ) {
-        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_name)) {
-            OpenCodeTextField(
-                value = draft.displayName,
-                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(displayName = it))) },
-                placeholder = "My OpenAI Proxy",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+        OpenCodeTextField(
+            value = draft.displayName,
+            onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(displayName = it))) },
+            label = stringResource(R.string.settings_custom_provider_name),
+            placeholder = "My OpenAI Proxy",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OpenCodeTextField(
+            value = draft.providerId,
+            onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(providerId = it))) },
+            label = stringResource(R.string.settings_custom_provider_id),
+            placeholder = "my-custom-provider",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.settings_custom_provider_protocol),
+                style = SettingsText.summary.copy(fontWeight = FontWeight.Medium),
+                color = colors.secondaryText,
             )
-        }
-        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_id)) {
-            OpenCodeTextField(
-                value = draft.providerId,
-                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(providerId = it))) },
-                placeholder = "my-custom-provider",
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_protocol)) {
-            ConfigSegmentedToggle(
-                leftLabel = CustomProviderProtocol.OpenAICompatible.label,
-                rightLabel = CustomProviderProtocol.AnthropicCompatible.label,
-                isLeftSelected = draft.protocol == CustomProviderProtocol.OpenAICompatible,
-                onSelectLeft = {
-                    send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(protocol = CustomProviderProtocol.OpenAICompatible)))
+            SettingsSegmentedControl(
+                options = listOf(CustomProviderProtocol.OpenAICompatible, CustomProviderProtocol.AnthropicCompatible),
+                selected = draft.protocol,
+                title = { it.label },
+                onSelect = { proto ->
+                    send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(protocol = proto)))
                 },
-                onSelectRight = {
-                    send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(protocol = CustomProviderProtocol.AnthropicCompatible)))
-                },
             )
         }
-        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_url)) {
+        OpenCodeTextField(
+            value = draft.baseUrl,
+            onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(baseUrl = it))) },
+            label = stringResource(R.string.settings_custom_provider_url),
+            placeholder = "https://api.example.com/v1",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             OpenCodeTextField(
-                value = draft.baseUrl,
-                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(baseUrl = it))) },
-                placeholder = "https://api.example.com/v1",
+                value = draft.apiKey,
+                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(apiKey = it))) },
+                label = stringResource(R.string.settings_providers_api_key_label),
+                placeholder = "sk-...",
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                modifier = Modifier.weight(1f),
             )
-        }
-        ConfigFieldBlock(label = stringResource(R.string.settings_providers_api_key_label)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OpenCodeTextField(
-                    value = draft.apiKey,
-                    onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(apiKey = it))) },
-                    placeholder = "sk-...",
-                    singleLine = true,
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    modifier = Modifier.weight(1f),
-                )
-                OpenCodeIconButton(
-                    symbol = if (showKey) SFSymbol.EyeSlash else SFSymbol.Eye,
-                    contentDescription = stringResource(R.string.settings_config_toggle_visibility),
-                    onClick = { showKey = !showKey },
-                    style = OpenCodeIconButtonStyle.Standard,
-                )
-            }
+            OpenCodeIconButton(
+                symbol = if (showKey) SFSymbol.EyeSlash else SFSymbol.Eye,
+                contentDescription = stringResource(R.string.settings_config_toggle_visibility),
+                onClick = { showKey = !showKey },
+                style = OpenCodeIconButtonStyle.Standard,
+            )
         }
 
         OpenCodeSecondaryButton(
@@ -862,7 +861,7 @@ private fun CustomProviderPopup(
             }
         }
 
-        draft.error?.let { err -> ConfigErrorBanner(message = err) }
+        PopupInlineError(draft.error)
 
         PopupButtonRow(
             primaryLabel = stringResource(R.string.settings_config_save),
