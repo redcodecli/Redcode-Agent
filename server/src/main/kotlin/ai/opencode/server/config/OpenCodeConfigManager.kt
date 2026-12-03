@@ -515,7 +515,9 @@ class LiveOpenCodeConfigManager(
         } ?: docEntries.lastOrNull()
 
         val targetServerPath = preferredDoc?.path ?: dirEntry?.path?.let { dir ->
-            "${dir.trimEnd('/')}/opencode.json"
+            val trimmed = dir.trimEnd('/')
+            val fileName = if (trimmed.endsWith("/redcode")) "redcode.json" else "opencode.json"
+            "$trimmed/$fileName"
         }
         val hostFile = targetServerPath?.let { bridge.resolveHostFile(server, it) }
 

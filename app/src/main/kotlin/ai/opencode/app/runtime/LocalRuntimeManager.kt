@@ -124,8 +124,20 @@ class LiveLocalRuntimeClient(
     private val readyMarkerFile: File
         get() = File(runtimeRootDir, ".redcode-runtime-v1.ready")
 
+    private val redcodeBinaryFile: File
+        get() = File(runtimeRootDir, "usr/local/bin/redcode")
+
     private val opencodeBinaryFile: File
         get() = File(runtimeRootDir, "usr/local/bin/opencode")
+
+    private fun resolvedCliBinary(root: File = runtimeRootDir): File =
+        File(root, "usr/local/bin/redcode").takeIf { it.exists() } ?: File(root, "usr/local/bin/opencode")
+
+    private fun markBinaryExecutable(file: File) {
+        if (!file.exists()) return
+        file.setExecutable(true, false)
+        runCatching { Os.chmod(file.absolutePath, 493) }
+    }
 
     private val pidFile: File
         get() = File(runtimeRootDir, "tmp/redcode-server.pid")
@@ -138,7 +150,7 @@ class LiveLocalRuntimeClient(
 
     override fun hasInstalledRuntimeOnDisk(): Boolean =
         isRootfsIntact() &&
-            opencodeBinaryFile.exists() &&
+            resolvedCliBinary().exists() &&
             (readyMarkerFile.exists() || RuntimeInstallStep.InstallOpenCode in readInstallState().completedSteps)
 
     override fun needsBundledUpgrade(): Boolean {
@@ -399,7 +411,7 @@ class LiveLocalRuntimeClient(
         }
 
         // Step 6: Verify pinned OpenCode binary
-        if (RuntimeInstallStep.InstallOpenCode !in installState.completedSteps || !opencodeBinaryFile.exists()) {
+        if (RuntimeInstallStep.InstallOpenCode !in installState.completedSteps || !resolvedCliBinary().exists()) {
             beginStep(
                 step = RuntimeInstallStep.InstallOpenCode,
                 phase = LocalRuntimePhase.InstallingOpenCode,
@@ -581,10 +593,11 @@ class LiveLocalRuntimeClient(
         existingVersion: String,
     ): Result<OpenCodeServer> = runCatching {
         runCatching { pidFile.delete() }
+        val cliBin = if (redcodeBinaryFile.exists()) "/usr/local/bin/redcode" else "/usr/local/bin/opencode"
         val guestCmd = listOf(
             "/bin/sh",
             "-c",
-            "echo \$\$ > /tmp/redcode-server.pid && exec /usr/local/bin/opencode serve --hostname $LOCAL_SERVER_HOST --port $serverPort",
+            "echo \$\$ > /tmp/redcode-server.pid && exec $cliBin serve --hostname $LOCAL_SERVER_HOST --port $serverPort",
         )
         val builder = ProcessBuilder(buildProotCommand(guestCmd))
         builder.redirectErrorStream(true)
@@ -734,18 +747,17 @@ class LiveLocalRuntimeClient(
                 }
             }
 
+            val stagedCli = resolvedCliBinary(runtimeStagingDir)
             if (!File(runtimeStagingDir, "bin/bash").exists() ||
                 !File(runtimeStagingDir, "etc/os-release").exists() ||
-                !File(runtimeStagingDir, "usr/local/bin/opencode").exists()
+                !stagedCli.exists()
             ) {
                 runtimeStagingDir.deleteRecursively()
                 throw IllegalStateException("Bundled runtime archive incomplete")
             }
 
-            File(runtimeStagingDir, "usr/local/bin/opencode").apply {
-                setExecutable(true, false)
-                runCatching { Os.chmod(absolutePath, 493) }
-            }
+            markBinaryExecutable(File(runtimeStagingDir, "usr/local/bin/redcode"))
+            markBinaryExecutable(File(runtimeStagingDir, "usr/local/bin/opencode"))
             File(runtimeStagingDir, ".rootfs-extracted.ok").writeText("ubuntu-24.04-arm64\n")
             File(runtimeStagingDir, ".ubuntu-packages.ok").writeText("packages-v1\n")
 
@@ -770,14 +782,13 @@ class LiveLocalRuntimeClient(
             archive.stream.use { input ->
                 TarExtractor.extractTarGz(input, archive.totalBytes, runtimeStagingDir)
             }
-            if (!File(runtimeStagingDir, "bin/bash").exists() || !File(runtimeStagingDir, "usr/local/bin/opencode").exists()) {
+            val stagedCli = resolvedCliBinary(runtimeStagingDir)
+            if (!File(runtimeStagingDir, "bin/bash").exists() || !stagedCli.exists()) {
                 runtimeStagingDir.deleteRecursively()
                 throw IllegalStateException("Staged upgrade incomplete")
             }
-            File(runtimeStagingDir, "usr/local/bin/opencode").apply {
-                setExecutable(true, false)
-                runCatching { Os.chmod(absolutePath, 493) }
-            }
+            markBinaryExecutable(File(runtimeStagingDir, "usr/local/bin/redcode"))
+            markBinaryExecutable(File(runtimeStagingDir, "usr/local/bin/opencode"))
             replaceSystemDirsFromStaging(staging = runtimeStagingDir, target = runtimeRootDir)
             File(runtimeRootDir, ".rootfs-extracted.ok").writeText("ubuntu-24.04-arm64\n")
             runtimeStagingDir.deleteRecursively()
@@ -794,11 +805,12 @@ class LiveLocalRuntimeClient(
         }
 
         override suspend fun verifyOrInstallBundledOpenCode(): String {
-            if (!opencodeBinaryFile.exists()) {
-                throw IllegalStateException("Bundled OpenCode binary missing")
+            val cliBin = resolvedCliBinary()
+            if (!cliBin.exists()) {
+                throw IllegalStateException("Bundled Redcode binary missing")
             }
-            opencodeBinaryFile.setExecutable(true, false)
-            runCatching { Os.chmod(opencodeBinaryFile.absolutePath, 493) }
+            markBinaryExecutable(redcodeBinaryFile)
+            markBinaryExecutable(opencodeBinaryFile)
             return BundledRuntimeSource.PINNED_OPENCODE_VERSION
         }
 
@@ -1003,7 +1015,7 @@ class LiveLocalRuntimeClient(
                 if (normalized.isEmpty()) continue
                 val isOurs = normalized.contains("ubuntu-rootfs") ||
                     normalized.contains("libproot.so") ||
-                    (normalized.contains("/usr/local/bin/opencode") && normalized.contains("serve"))
+                    ((normalized.contains("/usr/local/bin/redcode") || normalized.contains("/usr/local/bin/opencode")) && normalized.contains("serve"))
                 if (isOurs) {
                     targetPids += pid
                 }
@@ -1147,6 +1159,7 @@ class LiveLocalRuntimeClient(
         cmd += "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         cmd += "TERM=xterm-256color"
         cmd += "LANG=C.UTF-8"
+        cmd += "REDCODE_FILEWATCHER_DISABLE=1"
         cmd += "OPENCODE_FILEWATCHER_DISABLE=1"
         cmd.addAll(guestArgs)
         return cmd
@@ -1160,6 +1173,8 @@ class LiveLocalRuntimeClient(
         env["PROOT_TMP_DIR"] = prootTmpDir.apply { mkdirs() }.absolutePath
         env["PROOT_NO_SECCOMP"] = "1"
         if (!password.isNullOrBlank()) {
+            env["REDCODE_SERVER_PASSWORD"] = password
+            env["REDCODE_PASSWORD"] = password
             env["OPENCODE_SERVER_PASSWORD"] = password
             env["OPENCODE_PASSWORD"] = password
         }

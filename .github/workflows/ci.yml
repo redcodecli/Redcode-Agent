@@ -136,7 +136,7 @@ jobs:
               "versionCode": int(code),
               "tagName": "release-latest",
               "title": f"Redcode 0.2.0 ({short_sha})",
-              "releaseNotes": f"Signed Release APK (bundled Ubuntu 24.04.5 + OpenCode v2.4.3, build {code}).",
+              "releaseNotes": f"Signed Release APK (bundled Ubuntu 24.04.5 + Redcode v2.4.11, build {code}).",
               "apkUrl": f"https://github.com/{repo}/releases/download/release-latest/redcode-android-release.apk",
               "assetSizeBytes": int(size_bytes),
               "sha256": sha256.strip().lower(),
@@ -309,7 +309,7 @@ jobs:
             assets+=("redcode-android-release.aab")
           fi
           title="Redcode 0.2.0 (${SHORT})"
-          notes="Signed Release APK (bundled Ubuntu 24.04.5 + OpenCode v2.4.3, Firebase Auth gate, per-uid isolation, English UI) from ${GITHUB_REF_NAME} at ${GITHUB_SHA}."
+          notes="Signed Release APK (bundled Ubuntu 24.04.5 + Redcode v2.4.11, Firebase Auth gate, per-uid isolation, English UI) from ${GITHUB_REF_NAME} at ${GITHUB_SHA}."
           if gh release view release-latest > /dev/null 2>&1; then
             gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/release-latest" -f sha="${GITHUB_SHA}" -F force=true > /dev/null
             gh release edit release-latest --title "$title" --notes "$notes" --prerelease=false --latest

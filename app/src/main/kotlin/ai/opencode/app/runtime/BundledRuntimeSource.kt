@@ -23,7 +23,7 @@ data class OpenedRuntimeArchive(
 )
 
 /**
- * Locates the bundled Ubuntu rootfs + OpenCode archive from either:
+ * Locates the bundled Ubuntu rootfs + Redcode archive from either:
  * 1) Play Asset Delivery install-time asset pack (`runtime_asset_pack`), or
  * 2) Direct APK / debug `assets/runtime/ubuntu-rootfs.tar.gz`.
  */
@@ -76,7 +76,7 @@ class BundledRuntimeSource(
             val stream = runCatching { context.assets.open(path) }.getOrNull() ?: continue
             return OpenedRuntimeArchive(
                 stream = stream,
-                totalBytes = if (length > 0L) length else 235_054_743L,
+                totalBytes = if (length > 0L) length else 235_352_705L,
                 sourceLabel = "assets",
             )
         }
@@ -94,7 +94,8 @@ class BundledRuntimeSource(
         const val ASSET_PACK_NAME = "runtime_asset_pack"
         const val BUNDLED_ROOTFS_ASSET_PATH = "runtime/ubuntu-rootfs.tgz"
         const val BUNDLED_MANIFEST_ASSET_PATH = "runtime/runtime-manifest.json"
-        const val BUNDLED_RUNTIME_VERSION = "2026.12.01-ubuntu24.04.5-opencode-v2.4.3"
-        const val PINNED_OPENCODE_VERSION = "v2.4.3"
+        const val BUNDLED_RUNTIME_VERSION = "2026.12.03-ubuntu24.04.5-redcode-v2.4.11"
+        const val PINNED_OPENCODE_VERSION = "v2.4.11"
+        const val PINNED_REDCODE_VERSION = PINNED_OPENCODE_VERSION
     }
 }

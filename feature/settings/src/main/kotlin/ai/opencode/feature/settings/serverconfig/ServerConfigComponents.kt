@@ -86,6 +86,7 @@ internal fun sanitizeUserError(raw: String?, fallback: String): String {
         lower.contains("/usr/") ||
         lower.contains("/tmp/") ||
         lower.contains("opencode.json") ||
+        lower.contains("redcode.json") ||
         lower.contains("ubuntu-rootfs")
     ) {
         fallback
