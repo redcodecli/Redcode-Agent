@@ -7,6 +7,8 @@ import ai.opencode.core.testing.TestIsolationRule
 import ai.opencode.server.OpenCodeClient
 import ai.opencode.server.OpenCodeClientError
 import ai.opencode.server.OpenCodeServer
+import ai.opencode.server.model.CustomProviderProtocol
+import ai.opencode.server.model.CustomProviderSaveResult
 import ai.opencode.server.model.OpenCodeAgentConfig
 import ai.opencode.server.model.OpenCodeAgentMode
 import ai.opencode.server.model.OpenCodeConfigDocument
@@ -17,6 +19,9 @@ import ai.opencode.server.model.OpenCodePermissionEffect
 import ai.opencode.server.model.OpenCodePermissionRule
 import ai.opencode.server.model.OpenCodeProviderInfo
 import ai.opencode.server.model.ProviderAuthCheckResult
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -338,6 +343,92 @@ class OpenCodeConfigManagerTests {
             }
         } finally {
             mockApi.shutdown()
+        }
+    }
+
+    @Test
+    fun customProviderSavesLatestModelsAndSkillsImportZipSafely() = runTest {
+        val runtimeRoot = tempDir.newFolder("custom-provider-skills")
+        val configServerPath = "/root/.config/redcode/redcode.json"
+        val hostConfigFile = File(runtimeRoot, "root/.config/redcode/redcode.json")
+        hostConfigFile.parentFile!!.mkdirs()
+        hostConfigFile.writeText("{}")
+        val docs = listOf(OpenCodeConfigDocument(type = "document", path = configServerPath))
+
+        val mockEndpoint = MockWebServer()
+        mockEndpoint.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"id":"legacy-v1","created":100},{"id":"latest-v3","created":300},{"id":"mid-v2","created":200}]}""",
+            ),
+        )
+        mockEndpoint.start()
+        try {
+            val manager = LiveOpenCodeConfigManager()
+            val savedCreds = mutableListOf<Pair<String, String>>()
+            withDependenciesSuspending({
+                this[SharedStore] = SharedStore.inMemory()
+                this[OpenCodeConfigHostBridge] = hostBridgeFor(runtimeRoot)
+                this[OpenCodeClient] = OpenCodeClient.testValue.copy(
+                    configDocuments = { _, _ -> docs },
+                    connectIntegrationKey = { _, id, key, _, _ -> savedCreds += id to key },
+                    reloadLocation = { _ -> true },
+                )
+            }) {
+                val baseUrl = mockEndpoint.url("/v1").toString()
+                val res = manager.saveCustomProvider(
+                    server = server,
+                    providerId = "myproxy",
+                    displayName = "My Proxy",
+                    baseUrl = baseUrl,
+                    apiKey = "sk-proxy-123",
+                    protocol = CustomProviderProtocol.OpenAICompatible,
+                    models = emptyList(),
+                )
+                assertTrue(res is CustomProviderSaveResult.Saved)
+                val saved = res as CustomProviderSaveResult.Saved
+                assertEquals(listOf("latest-v3", "mid-v2", "legacy-v1"), saved.fetchedModels.map { it.modelID })
+                assertEquals(listOf("myproxy" to "sk-proxy-123"), savedCreds)
+                val writtenJson = hostConfigFile.readText()
+                assertTrue(writtenJson.contains("\"providers\""))
+                assertTrue(writtenJson.contains("\"myproxy\""))
+                assertTrue(writtenJson.contains("\"latest-v3\""))
+
+                // Custom skill create & Claude-style ZIP import
+                val afterSkill = manager.saveCustomSkill(
+                    server = server,
+                    id = null,
+                    name = "Security Review",
+                    description = "Audit endpoints",
+                    instructions = "## Steps\n1. Check auth",
+                ).getOrThrow()
+                assertTrue(afterSkill.skills.any { it.id == "security-review" })
+                assertTrue(File(runtimeRoot, "root/.config/redcode/skills/security-review/SKILL.md").exists())
+
+                val zipBytes = ByteArrayOutputStream().apply {
+                    ZipOutputStream(this).use { zos ->
+                        zos.putNextEntry(ZipEntry("claude-audit/SKILL.md"))
+                        zos.write("---\nname: claude-audit\ndescription: Audit zip\n---\n\nCheck code.".toByteArray())
+                        zos.closeEntry()
+                    }
+                }.toByteArray()
+                val afterZip = manager.importSkillArchive(server, "claude-audit.zip", zipBytes).getOrThrow()
+                assertTrue(afterZip.skills.any { it.id == "claude-audit" })
+
+                // Reject zip slip cleanly
+                val badZip = ByteArrayOutputStream().apply {
+                    ZipOutputStream(this).use { zos ->
+                        zos.putNextEntry(ZipEntry("../evil/SKILL.md"))
+                        zos.write("x".toByteArray())
+                        zos.closeEntry()
+                    }
+                }.toByteArray()
+                assertTrue(manager.importSkillArchive(server, "evil.zip", badZip).isFailure)
+
+                val afterDel = manager.deleteSkill(server, "claude-audit").getOrThrow()
+                assertFalse(afterDel.skills.any { it.id == "claude-audit" })
+            }
+        } finally {
+            mockEndpoint.shutdown()
         }
     }
 }

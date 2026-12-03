@@ -460,7 +460,10 @@ object AutocompleteFuzzy {
         limit: Int,
     ): List<AutocompleteItem> {
         val pool: List<AutocompleteItem> = when (mode) {
-            AutocompleteTrigger.Mode.Command -> commands.map(AutocompleteItem::command)
+            AutocompleteTrigger.Mode.Command -> commands
+                .filterNot { isUiClutterCommand(it.name) }
+                .sortedWith(compareBy<OpenCodeAutocompleteCommand>({ commandPriority(it.name) }, { it.name.lowercase() }))
+                .map(AutocompleteItem::command)
             AutocompleteTrigger.Mode.Mention ->
                 skills.map(AutocompleteItem::skill) +
                     agents.filter { !it.hidden && it.mode != "primary" }.map(AutocompleteItem::agent) +
@@ -488,6 +491,28 @@ object AutocompleteFuzzy {
         // In `bottom` order, index 0 is the best match and sits nearest the composer.
         return matched
     }
+
+    private fun isUiClutterCommand(rawName: String): Boolean {
+        val name = rawName.trim().removePrefix("/").lowercase()
+        return name in UI_CLUTTER_COMMANDS || name.startsWith("settings.") || name.startsWith("suggested.")
+    }
+
+    private fun commandPriority(rawName: String): Int {
+        val name = rawName.trim().removePrefix("/").lowercase()
+        return IMPORTANT_COMMAND_RANK[name] ?: 100
+    }
+
+    private val UI_CLUTTER_COMMANDS = setOf(
+        "settings", "appearance", "theme", "themes", "language",
+        "notifications", "developer", "playgrounds", "voice", "open", "preferences",
+    )
+
+    private val IMPORTANT_COMMAND_RANK: Map<String, Int> = listOf(
+        "init", "review", "architect", "debug", "test", "security",
+        "swarm", "issue", "critic", "perf", "compete", "tot",
+        "pentest", "fuzz", "trace", "graph", "eval", "condense", "handoff",
+        "compact", "new", "undo", "redo", "model", "agent",
+    ).mapIndexed { index, name -> name to index }.toMap()
 }
 
 /** How chosen chips in `draft` map onto server requests at send time. */

@@ -154,6 +154,7 @@ data class OpenCodeManagedState(
     val activeProviders: List<OpenCodeProviderInfo> = emptyList(),
     val credentials: List<OpenCodeCredentialInfo> = emptyList(),
     val models: List<OpenCodeModel> = emptyList(),
+    val skills: List<OpenCodeSkillConfig> = emptyList(),
     val requiresRestart: Boolean = false,
     val recoveredFromBackup: Boolean = false,
 ) {
@@ -164,6 +165,32 @@ data class OpenCodeManagedState(
         get() = agents.filter { !it.hidden && it.mode == OpenCodeAgentMode.Subagent }
 }
 
+data class OpenCodeSkillConfig(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val content: String = "",
+    val hostPath: String? = null,
+    val isBuiltIn: Boolean = false,
+    val isEditable: Boolean = false,
+)
+
+enum class CustomProviderProtocol(
+    val label: String,
+    val packageName: String,
+    val isAnthropic: Boolean = false,
+) {
+    OpenAICompatible(
+        label = "OpenAI Compatible",
+        packageName = "@opencode/ai/providers/openai-compatible",
+    ),
+    AnthropicCompatible(
+        label = "Anthropic Compatible",
+        packageName = "@opencode/ai/providers/anthropic-compatible",
+        isAnthropic = true,
+    ),
+}
+
 sealed interface ProviderAuthCheckResult {
     data class Verified(
         val models: List<OpenCodeModel>,
@@ -172,4 +199,14 @@ sealed interface ProviderAuthCheckResult {
 
     data class InvalidKey(val message: String) : ProviderAuthCheckResult
     data class NetworkFailure(val message: String) : ProviderAuthCheckResult
+}
+
+sealed interface CustomProviderSaveResult {
+    data class Saved(
+        val state: OpenCodeManagedState,
+        val fetchedModels: List<OpenCodeModel>,
+        val validatedLive: Boolean,
+    ) : CustomProviderSaveResult
+
+    data class Failed(val message: String) : CustomProviderSaveResult
 }

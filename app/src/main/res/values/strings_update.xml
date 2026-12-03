@@ -21,5 +21,5 @@
     <string name="update_dialog_status_installing" translatable="false">Starting installer…</string>
     <string name="update_dialog_status_permission" translatable="false">Allow Redcode to install app updates in Settings to continue.</string>
     <string name="update_dialog_status_failed" translatable="false">Update failed</string>
-    <string name="update_dialog_data_safe_note" translatable="false">Your Ubuntu runtime, OpenCode config, projects, and sessions will stay intact.</string>
+    <string name="update_dialog_data_safe_note" translatable="false">Your Ubuntu runtime, Redcode config, projects, and sessions will stay intact.</string>
 </resources>

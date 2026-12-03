@@ -102,4 +102,29 @@
     <string name="settings_providers_connected_models_summary" translatable="false">Connected · %1$d models</string>
     <string name="settings_providers_disconnect_title" translatable="false">Disconnect %1$s?</string>
     <string name="settings_providers_disconnect_message" translatable="false">Removes credentials for %1$s. Other providers are unaffected.</string>
+    <string name="settings_custom_provider_title" translatable="false">Custom Provider</string>
+    <string name="settings_custom_provider_subtitle" translatable="false">OpenAI or Anthropic compatible API</string>
+    <string name="settings_custom_provider_name" translatable="false">Provider Name</string>
+    <string name="settings_custom_provider_id" translatable="false">Provider ID (optional)</string>
+    <string name="settings_custom_provider_url" translatable="false">Base URL</string>
+    <string name="settings_custom_provider_protocol" translatable="false">Protocol</string>
+    <string name="settings_custom_provider_fetch" translatable="false">Fetch Latest Models</string>
+
+    <!-- Skills -->
+    <string name="settings_skills_title" translatable="false">Skills</string>
+    <string name="settings_skills_create" translatable="false">New Skill</string>
+    <string name="settings_skills_upload" translatable="false">Upload ZIP / MD</string>
+    <string name="settings_skills_empty_title" translatable="false">No Custom Skills Yet</string>
+    <string name="settings_skills_empty_desc" translatable="false">Create reusable SKILL.md workflows or upload Claude-compatible .zip skill packs synced cleanly with Redcode CLI.</string>
+    <string name="settings_skills_edit_title" translatable="false">Edit Skill</string>
+    <string name="settings_skills_create_title" translatable="false">Create Skill</string>
+    <string name="settings_skills_field_name" translatable="false">Skill Name</string>
+    <string name="settings_skills_field_desc" translatable="false">When to use (description)</string>
+    <string name="settings_skills_field_body" translatable="false">Markdown Instructions (SKILL.md)</string>
+    <string name="settings_skills_delete_title" translatable="false">Delete %1$s?</string>
+    <string name="settings_skills_delete_message" translatable="false">Removes this skill folder from Redcode skills directory.</string>
+
+    <!-- Unified Updates -->
+    <string name="settings_updates_title" translatable="false">Check for Updates</string>
+    <string name="settings_updates_checking" translatable="false">Checking App &amp; CLI…</string>
 </resources>

@@ -26,6 +26,7 @@ import ai.opencode.feature.settings.SettingsTint
 import ai.opencode.feature.settings.serverdetails.ProviderLogoTile
 import ai.opencode.feature.settings.serverdetails.ServerBrand
 import ai.opencode.feature.settings.settingsSection
+import ai.opencode.server.model.CustomProviderProtocol
 import ai.opencode.server.model.OpenCodeIntegrationInfo
 import ai.opencode.server.model.OpenCodeModel
 import androidx.compose.foundation.background
@@ -295,7 +296,17 @@ fun ProvidersSettingsView(store: SettingsStore) {
                 addPickerOpen = false
                 send(ServerConfigFeature.Action.ProviderConnectTapped(integration))
             },
+            onCustomProvider = {
+                addPickerOpen = false
+                send(ServerConfigFeature.Action.CustomProviderOpenTapped)
+            },
             onDismiss = { addPickerOpen = false },
+        )
+    }
+    state.customProvider?.let { customDraft ->
+        CustomProviderPopup(
+            draft = customDraft,
+            send = send,
         )
     }
     state.providerConnect?.let { connect ->
@@ -623,6 +634,7 @@ private fun ProviderConnectPopup(
 private fun ProviderQuickAddPopup(
     integrations: List<OpenCodeIntegrationInfo>,
     onSelect: (OpenCodeIntegrationInfo) -> Unit,
+    onCustomProvider: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -638,6 +650,45 @@ private fun ProviderQuickAddPopup(
         title = stringResource(R.string.settings_providers_add),
         onDismiss = onDismiss,
     ) {
+        val colors = OpenCodeTheme.colors
+        val customShape = RoundedCornerShape(OpenCodeRadius.control)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(customShape)
+                .background(colors.inlineCodeFill)
+                .openCodeHairline(customShape)
+                .clickable(onClick = onCustomProvider)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(SettingsTint.Blue.color().copy(alpha = 0.14f), RoundedCornerShape(OpenCodeRadius.control)),
+                contentAlignment = Alignment.Center,
+            ) {
+                OpenCodeIcon(SFSymbol.Plus, contentDescription = null, size = 16.dp, tint = SettingsTint.Blue.color())
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_custom_provider_title),
+                    style = SettingsText.title,
+                    color = colors.text,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(R.string.settings_custom_provider_subtitle),
+                    style = SettingsText.summary,
+                    color = colors.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OpenCodeIcon(SFSymbol.ChevronRight, contentDescription = null, size = 14.dp, tint = colors.tertiaryText)
+        }
+
         OpenCodeSearchField(
             value = query,
             onValueChange = { query = it },
@@ -687,5 +738,139 @@ private fun ProviderQuickAddPopup(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CustomProviderPopup(
+    draft: ServerConfigFeature.CustomProviderDraft,
+    send: (ServerConfigFeature.Action) -> Unit,
+) {
+    val colors = OpenCodeTheme.colors
+    var showKey by remember { mutableStateOf(false) }
+
+    ConfigAnimatedPopup(
+        title = stringResource(R.string.settings_custom_provider_title),
+        onDismiss = { send(ServerConfigFeature.Action.CustomProviderDismissed) },
+    ) {
+        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_name)) {
+            OpenCodeTextField(
+                value = draft.displayName,
+                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(displayName = it))) },
+                placeholder = "My OpenAI Proxy",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_id)) {
+            OpenCodeTextField(
+                value = draft.providerId,
+                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(providerId = it))) },
+                placeholder = "my-custom-provider",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_protocol)) {
+            ConfigSegmentedToggle(
+                leftLabel = CustomProviderProtocol.OpenAICompatible.label,
+                rightLabel = CustomProviderProtocol.AnthropicCompatible.label,
+                isLeftSelected = draft.protocol == CustomProviderProtocol.OpenAICompatible,
+                onSelectLeft = {
+                    send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(protocol = CustomProviderProtocol.OpenAICompatible)))
+                },
+                onSelectRight = {
+                    send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(protocol = CustomProviderProtocol.AnthropicCompatible)))
+                },
+            )
+        }
+        ConfigFieldBlock(label = stringResource(R.string.settings_custom_provider_url)) {
+            OpenCodeTextField(
+                value = draft.baseUrl,
+                onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(baseUrl = it))) },
+                placeholder = "https://api.example.com/v1",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        ConfigFieldBlock(label = stringResource(R.string.settings_providers_api_key_label)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OpenCodeTextField(
+                    value = draft.apiKey,
+                    onValueChange = { send(ServerConfigFeature.Action.CustomProviderChanged(draft.copy(apiKey = it))) },
+                    placeholder = "sk-...",
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    modifier = Modifier.weight(1f),
+                )
+                OpenCodeIconButton(
+                    symbol = if (showKey) SFSymbol.EyeSlash else SFSymbol.Eye,
+                    contentDescription = stringResource(R.string.settings_config_toggle_visibility),
+                    onClick = { showKey = !showKey },
+                    style = OpenCodeIconButtonStyle.Standard,
+                )
+            }
+        }
+
+        OpenCodeSecondaryButton(
+            onClick = { send(ServerConfigFeature.Action.CustomProviderFetchModelsTapped) },
+            enabled = !draft.isFetchingModels && !draft.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (draft.isFetchingModels) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Text(stringResource(R.string.settings_custom_provider_fetch), maxLines = 1)
+            }
+        }
+
+        draft.infoMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = SettingsText.summary,
+                color = SettingsTint.Green.color(),
+            )
+        }
+
+        if (draft.fetchedModels.isNotEmpty()) {
+            Text(
+                text = "${draft.fetchedModels.size} models discovered (latest first)",
+                style = SettingsText.summary.copy(fontWeight = FontWeight.Medium),
+                color = colors.text,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                draft.fetchedModels.take(8).forEach { m ->
+                    Text(
+                        text = "• ${m.name}",
+                        style = SettingsText.summary,
+                        color = colors.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (draft.fetchedModels.size > 8) {
+                    Text(
+                        text = "+ ${draft.fetchedModels.size - 8} more models",
+                        style = SettingsText.summary,
+                        color = colors.tertiaryText,
+                    )
+                }
+            }
+        }
+
+        draft.error?.let { err -> ConfigErrorBanner(message = err) }
+
+        PopupButtonRow(
+            primaryLabel = stringResource(R.string.settings_config_save),
+            secondaryLabel = stringResource(ai.opencode.core.R.string.common_cancel),
+            isBusy = draft.isSaving,
+            enabled = !draft.isFetchingModels,
+            onPrimary = { send(ServerConfigFeature.Action.CustomProviderSaveSubmitted) },
+            onSecondary = { send(ServerConfigFeature.Action.CustomProviderDismissed) },
+        )
     }
 }

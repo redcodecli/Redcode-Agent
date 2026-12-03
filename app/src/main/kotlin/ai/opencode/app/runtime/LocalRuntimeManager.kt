@@ -178,6 +178,44 @@ class LiveLocalRuntimeClient(
         startServerIfReady().map {}
     }
 
+    override fun installedCliVersion(): String {
+        val stored = runCatching { sharedStore.reference(LocalRuntimeKeys.opencodeVersion).value }.getOrDefault("").trim()
+        return stored.ifEmpty { BundledRuntimeSource.PINNED_REDCODE_VERSION }
+    }
+
+    override suspend fun installCliBinaryAndRestart(stagedBinary: File, newVersion: String): Result<Unit> = withContext(Dispatchers.IO) {
+        operationMutex.withLock {
+            runCatching {
+                stopServerForUpgradeLocked()
+                val targetBin = redcodeBinaryFile
+                targetBin.parentFile?.mkdirs()
+                val tmpBin = File(targetBin.parentFile, "redcode.new.${System.nanoTime()}")
+                stagedBinary.copyTo(tmpBin, overwrite = true)
+                markBinaryExecutable(tmpBin)
+                if (targetBin.exists() && !tmpBin.renameTo(targetBin)) {
+                    tmpBin.copyTo(targetBin, overwrite = true)
+                    tmpBin.delete()
+                }
+                markBinaryExecutable(targetBin)
+                val opencodeAlias = opencodeBinaryFile
+                runCatching {
+                    if (!opencodeAlias.exists() || !java.nio.file.Files.isSymbolicLink(opencodeAlias.toPath())) {
+                        opencodeAlias.delete()
+                        java.nio.file.Files.createSymbolicLink(opencodeAlias.toPath(), java.nio.file.Paths.get("redcode"))
+                    }
+                }
+                val cleanTag = if (newVersion.startsWith("v") || newVersion.startsWith("V")) newVersion else "v$newVersion"
+                sharedStore.reference(LocalRuntimeKeys.opencodeVersion).set(cleanTag)
+                sharedStore.flush()
+                updateInstallState { it.copy(opencodeVersion = cleanTag) }
+                _state.update { it.copy(opencodeVersion = cleanTag) }
+            }.mapCatching {
+                startServerLocked()
+                Unit
+            }
+        }
+    }
+
     override fun markPermissionsPrompted() {
         _state.update { it.copy(permissionsPrompted = true) }
     }
@@ -1088,12 +1126,14 @@ class LiveLocalRuntimeClient(
 
     private fun configureUbuntuEnvironment() {
         val dirs = listOf(
-            "tmp", "root", "workspace", "dev/shm", "proc", "sys", "sdcard",
+            "tmp", "root", "root/.config/redcode", "root/.config/redcode/skills", "root/.local/share/redcode",
+            "workspace", "dev/shm", "proc", "sys", "sdcard",
             "etc/apt/apt.conf.d", "usr/local/bin", "opt/redcode-mcp",
         )
         for (rel in dirs) {
             File(runtimeRootDir, rel).mkdirs()
         }
+        migrateLegacyOpenCodeConfig()
         val tmpDir = File(runtimeRootDir, "tmp")
         runCatching { Os.chmod(tmpDir.absolutePath, 1023) }
 
@@ -1113,6 +1153,30 @@ class LiveLocalRuntimeClient(
             DPkg::Options { "--force-confdef"; "--force-confold"; };
             """.trimIndent() + "\n",
         )
+    }
+
+    /** Copies legacy `~/.config/opencode` config and skills into `~/.config/redcode` if missing. */
+    private fun migrateLegacyOpenCodeConfig() {
+        runCatching {
+            val legacyDir = File(runtimeRootDir, "root/.config/opencode")
+            if (!legacyDir.isDirectory) return@runCatching
+            val redcodeDir = File(runtimeRootDir, "root/.config/redcode").apply { mkdirs() }
+            val hasRedcodeCfg = listOf("redcode.json", "redcode.jsonc").any { File(redcodeDir, it).exists() }
+            if (!hasRedcodeCfg) {
+                val legacyCfg = listOf("opencode.json", "opencode.jsonc")
+                    .map { File(legacyDir, it) }
+                    .firstOrNull { it.isFile }
+                legacyCfg?.copyTo(File(redcodeDir, "redcode.${legacyCfg.extension}"), overwrite = false)
+            }
+            val legacySkills = File(legacyDir, "skills")
+            val redcodeSkills = File(redcodeDir, "skills").apply { mkdirs() }
+            legacySkills.listFiles()?.forEach { src ->
+                if (src.isDirectory) {
+                    val dst = File(redcodeSkills, src.name)
+                    if (!dst.exists()) src.copyRecursively(dst, overwrite = false)
+                }
+            }
+        }
     }
 
     private fun buildProotEnvLibDir(): String =

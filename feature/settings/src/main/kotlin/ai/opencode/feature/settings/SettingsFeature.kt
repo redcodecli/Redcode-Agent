@@ -70,6 +70,8 @@ sealed interface SettingsPage {
     data object Agents : SettingsPage
     /** Settings › Providers. */
     data object Providers : SettingsPage
+    /** Settings › Skills. */
+    data object Skills : SettingsPage
     /** Settings › Experimental; [focus] scrolls to and tints that experiment's row (What's New). */
     data class Experimental(val focus: String? = null) : SettingsPage
     /** Settings › Developer. */
@@ -327,7 +329,7 @@ class SettingsFeature : Reducer<SettingsFeature.State, SettingsFeature.Action> {
                 if (server != null && next.serverDetails?.server?.persistenceID != server.persistenceID) {
                     next = next.copy(serverDetails = ServerDetailsFeature.State(server))
                 }
-            SettingsPage.Mcps, SettingsPage.Agents, SettingsPage.Providers ->
+            SettingsPage.Mcps, SettingsPage.Agents, SettingsPage.Providers, SettingsPage.Skills ->
                 if (server != null && next.serverConfig?.server?.persistenceID != server.persistenceID) {
                     next = next.copy(serverConfig = ServerConfigFeature.State(server))
                 }
@@ -344,7 +346,7 @@ class SettingsFeature : Reducer<SettingsFeature.State, SettingsFeature.Action> {
     private fun setPath(state: State, path: List<SettingsPage>): Reduced<State, Action> {
         var next = state.copy(path = path)
         if (SettingsPage.ServerDetails !in path) next = next.copy(serverDetails = null)
-        if (path.none { it == SettingsPage.Mcps || it == SettingsPage.Agents || it == SettingsPage.Providers }) {
+        if (path.none { it == SettingsPage.Mcps || it == SettingsPage.Agents || it == SettingsPage.Providers || it == SettingsPage.Skills }) {
             next = next.copy(serverConfig = null)
         }
         if (path.none { it == SettingsPage.Models || it is SettingsPage.ModelProvider }) next = next.copy(modelVisibility = null)

@@ -89,6 +89,7 @@ data class ComposerAutocompleteState(
             files = files,
             commands = commands,
             sessions = matchingSessions(trigger),
+            limit = if (trigger.mode == AutocompleteTrigger.Mode.Command) 40 else 8,
         )
         val current = selectedRowID
         if (userMovedSelection && current != null && nextRows.any { it.id == current && it.isSelectable }) {

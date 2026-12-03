@@ -12,6 +12,8 @@ import ai.opencode.server.OpenCodeServer
 import ai.opencode.server.OpenCodeTransport
 import ai.opencode.server.internal.WireJson
 import ai.opencode.server.live.buildMcpWireConfig
+import ai.opencode.server.model.CustomProviderProtocol
+import ai.opencode.server.model.CustomProviderSaveResult
 import ai.opencode.server.model.OpenCodeAgentConfig
 import ai.opencode.server.model.OpenCodeAgentMode
 import ai.opencode.server.model.OpenCodeConfigDocument
@@ -23,6 +25,7 @@ import ai.opencode.server.model.OpenCodeMcpTransport
 import ai.opencode.server.model.OpenCodeModel
 import ai.opencode.server.model.OpenCodePermissionEffect
 import ai.opencode.server.model.OpenCodePermissionRule
+import ai.opencode.server.model.OpenCodeSkillConfig
 import ai.opencode.server.model.ProviderAuthCheckResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -45,11 +48,14 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
 
 /**
  * Bridges container/runtime paths reported by OpenCode `GET /api/config` to an accessible
@@ -78,9 +84,22 @@ interface OpenCodeConfigClient {
     suspend fun setDefaultAgent(server: OpenCodeServer, agentId: String): Result<OpenCodeManagedState>
     suspend fun deleteAgent(server: OpenCodeServer, agentId: String): Result<OpenCodeManagedState>
     suspend fun authenticateProviderAndFetchModels(server: OpenCodeServer, providerId: String, apiKey: String): ProviderAuthCheckResult
+    suspend fun fetchCustomProviderModels(providerId: String, baseUrl: String, apiKey: String, protocol: CustomProviderProtocol): ProviderAuthCheckResult
+    suspend fun saveCustomProvider(
+        server: OpenCodeServer,
+        providerId: String,
+        displayName: String,
+        baseUrl: String,
+        apiKey: String,
+        protocol: CustomProviderProtocol,
+        models: List<OpenCodeModel>,
+    ): CustomProviderSaveResult
     suspend fun fetchProviderModels(server: OpenCodeServer, providerId: String): Result<List<OpenCodeModel>>
     suspend fun setDefaultModel(server: OpenCodeServer, providerId: String, modelId: String): Result<OpenCodeManagedState>
     suspend fun disconnectProvider(server: OpenCodeServer, integrationId: String): Result<OpenCodeManagedState>
+    suspend fun saveCustomSkill(server: OpenCodeServer, id: String?, name: String, description: String, instructions: String): Result<OpenCodeManagedState>
+    suspend fun importSkillArchive(server: OpenCodeServer, fileName: String, bytes: ByteArray): Result<OpenCodeManagedState>
+    suspend fun deleteSkill(server: OpenCodeServer, skillId: String): Result<OpenCodeManagedState>
     suspend fun restartServer(server: OpenCodeServer): Result<Unit>
 
     companion object Key : DependencyKey<OpenCodeConfigClient> {
@@ -97,9 +116,25 @@ interface OpenCodeConfigClient {
             override suspend fun deleteAgent(server: OpenCodeServer, agentId: String) = Result.success(OpenCodeManagedState())
             override suspend fun authenticateProviderAndFetchModels(server: OpenCodeServer, providerId: String, apiKey: String) =
                 ProviderAuthCheckResult.Verified(emptyList(), validatedLive = false)
+            override suspend fun fetchCustomProviderModels(providerId: String, baseUrl: String, apiKey: String, protocol: CustomProviderProtocol) =
+                ProviderAuthCheckResult.Verified(emptyList(), validatedLive = false)
+            override suspend fun saveCustomProvider(
+                server: OpenCodeServer,
+                providerId: String,
+                displayName: String,
+                baseUrl: String,
+                apiKey: String,
+                protocol: CustomProviderProtocol,
+                models: List<OpenCodeModel>,
+            ) = CustomProviderSaveResult.Saved(OpenCodeManagedState(), models, validatedLive = false)
             override suspend fun fetchProviderModels(server: OpenCodeServer, providerId: String) = Result.success(emptyList<OpenCodeModel>())
             override suspend fun setDefaultModel(server: OpenCodeServer, providerId: String, modelId: String) = Result.success(OpenCodeManagedState())
             override suspend fun disconnectProvider(server: OpenCodeServer, integrationId: String) = Result.success(OpenCodeManagedState())
+            override suspend fun saveCustomSkill(server: OpenCodeServer, id: String?, name: String, description: String, instructions: String) =
+                Result.success(OpenCodeManagedState())
+            override suspend fun importSkillArchive(server: OpenCodeServer, fileName: String, bytes: ByteArray) =
+                Result.success(OpenCodeManagedState())
+            override suspend fun deleteSkill(server: OpenCodeServer, skillId: String) = Result.success(OpenCodeManagedState())
             override suspend fun restartServer(server: OpenCodeServer) = Result.success(Unit)
         }
     }
@@ -146,6 +181,7 @@ class LiveOpenCodeConfigManager(
         val credentialsDeferred = async { runCatching { client.credentials(server) }.getOrDefault(emptyList()) }
         val modelsDeferred = async { runCatching { client.allModels(server, null) }.getOrDefault(emptyList()) }
         val defaultModelDeferred = async { runCatching { client.defaultModel(server, null) }.getOrNull() }
+        val skillsDeferred = async { runCatching { client.skills(server, null) }.getOrDefault(emptyList()) }
 
         val documents = docsDeferred.await()
         val resolution = resolveConfigTarget(server, documents)
@@ -172,6 +208,11 @@ class LiveOpenCodeConfigManager(
         val defaultModelRef = extractModelRefString(resolution.parsedRoot["model"])
             ?: defaultModelDeferred.await()?.id
 
+        val mergedSkills = mergeSkills(
+            server = server,
+            liveSkills = skillsDeferred.await(),
+        )
+
         OpenCodeManagedState(
             serverID = server.persistenceID,
             configFilePath = resolution.hostFile?.absolutePath ?: resolution.targetServerPath,
@@ -186,6 +227,7 @@ class LiveOpenCodeConfigManager(
             activeProviders = providersDeferred.await(),
             credentials = credentialsDeferred.await(),
             models = modelsDeferred.await(),
+            skills = mergedSkills,
             requiresRestart = requiresRestart,
             recoveredFromBackup = resolution.recoveredFromBackup,
         )
@@ -500,6 +542,232 @@ class LiveOpenCodeConfigManager(
         }
     }
 
+    override suspend fun fetchCustomProviderModels(
+        providerId: String,
+        baseUrl: String,
+        apiKey: String,
+        protocol: CustomProviderProtocol,
+    ): ProviderAuthCheckResult = withContext(Dispatchers.IO) {
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        if (!cleanBase.startsWith("http://") && !cleanBase.startsWith("https://")) {
+            return@withContext ProviderAuthCheckResult.NetworkFailure("Enter a valid http:// or https:// Base URL.")
+        }
+        val cleanId = normalizeAgentId(providerId).ifEmpty { "custom-provider" }
+        val endpoint = ProbeSpec(
+            url = "$cleanBase/models",
+            isAnthropic = protocol.isAnthropic,
+        )
+        probeEndpointModels(providerId = cleanId, endpoint = endpoint, apiKey = apiKey.trim())
+    }
+
+    override suspend fun saveCustomProvider(
+        server: OpenCodeServer,
+        providerId: String,
+        displayName: String,
+        baseUrl: String,
+        apiKey: String,
+        protocol: CustomProviderProtocol,
+        models: List<OpenCodeModel>,
+    ): CustomProviderSaveResult = withContext(Dispatchers.IO) {
+        val cleanId = normalizeAgentId(providerId.ifBlank { displayName })
+        if (cleanId.isEmpty()) {
+            return@withContext CustomProviderSaveResult.Failed("Enter a provider name or ID.")
+        }
+        val cleanName = displayName.trim().ifBlank { cleanId }
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        if (!cleanBase.startsWith("http://") && !cleanBase.startsWith("https://")) {
+            return@withContext CustomProviderSaveResult.Failed("Enter a valid http:// or https:// Base URL.")
+        }
+
+        val cleanKey = apiKey.trim()
+        var resolvedModels = models
+        var validatedLive = models.isNotEmpty()
+        if (resolvedModels.isEmpty()) {
+            when (val probe = fetchCustomProviderModels(cleanId, cleanBase, cleanKey, protocol)) {
+                is ProviderAuthCheckResult.InvalidKey ->
+                    return@withContext CustomProviderSaveResult.Failed(probe.message)
+                is ProviderAuthCheckResult.Verified -> {
+                    resolvedModels = probe.models
+                    validatedLive = probe.validatedLive
+                }
+                is ProviderAuthCheckResult.NetworkFailure -> Unit
+            }
+        }
+
+        val outcome = runCatching {
+            val client = openCodeClientProvider()
+            val docs = runCatching { client.configDocuments(server, null) }.getOrDefault(emptyList())
+            val resolution = resolveConfigTarget(server, docs)
+            val modelsToWrite = resolvedModels.take(80)
+            val reloaded = writeMergedConfig(server, resolution) { root ->
+                upsertCustomProviderInRoot(
+                    root = root,
+                    providerId = cleanId,
+                    displayName = cleanName,
+                    baseUrl = cleanBase,
+                    packageName = protocol.packageName,
+                    models = modelsToWrite,
+                )
+            }
+            if (cleanKey.isNotEmpty()) {
+                runCatching { client.connectIntegrationKey(server, cleanId, cleanKey, null, null) }
+                runCatching { client.reloadLocation(server) }
+            }
+            loadStateInternal(server, requiresRestart = !reloaded)
+        }
+
+        outcome.fold(
+            onSuccess = { st -> CustomProviderSaveResult.Saved(st, resolvedModels, validatedLive) },
+            onFailure = { err -> CustomProviderSaveResult.Failed(err.message ?: "Could not save custom provider.") },
+        )
+    }
+
+    override suspend fun saveCustomSkill(
+        server: OpenCodeServer,
+        id: String?,
+        name: String,
+        description: String,
+        instructions: String,
+    ): Result<OpenCodeManagedState> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanName = name.trim()
+            val cleanBody = instructions.trim()
+            require(cleanName.isNotEmpty()) { "Skill name is required." }
+            require(cleanBody.isNotEmpty()) { "Skill instructions cannot be empty." }
+            val slug = normalizeAgentId(id?.takeIf { it.isNotBlank() } ?: cleanName)
+            require(slug.isNotEmpty()) { "Use letters or numbers in skill name." }
+
+            val skillsDir = resolveSkillsRootDir(server)
+                ?: throw OpenCodeClientError("Local Redcode skills directory is unavailable on this server.")
+            val skillFolder = File(skillsDir, slug).apply { mkdirs() }
+            val skillFile = File(skillFolder, "SKILL.md")
+            val frontmatter = buildString {
+                appendLine("---")
+                appendLine("name: ${escapeYamlScalar(cleanName)}")
+                if (description.isNotBlank()) {
+                    appendLine("description: ${escapeYamlScalar(description.trim())}")
+                }
+                appendLine("---")
+                appendLine()
+                appendLine(cleanBody)
+            }
+            atomicWriteString(skillFile, frontmatter)
+            val client = openCodeClientProvider()
+            val reloaded = runCatching { client.reloadLocation(server) }.getOrDefault(false)
+            loadStateInternal(server, requiresRestart = !reloaded)
+        }
+    }
+
+    override suspend fun importSkillArchive(
+        server: OpenCodeServer,
+        fileName: String,
+        bytes: ByteArray,
+    ): Result<OpenCodeManagedState> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(bytes.isNotEmpty()) { "Selected skill file is empty." }
+            val skillsDir = resolveSkillsRootDir(server)
+                ?: throw OpenCodeClientError("Local Redcode skills directory is unavailable on this server.")
+            val baseSlug = normalizeAgentId(fileName.substringBeforeLast('.')).ifEmpty { "custom-skill" }
+
+            if (fileName.lowercase().endsWith(".md")) {
+                val text = bytes.toString(Charsets.UTF_8)
+                val parsed = parseFrontmatterAndBody(text)
+                val slug = normalizeAgentId(parsed.name.ifBlank { baseSlug }).ifEmpty { baseSlug }
+                val destFolder = File(skillsDir, slug).apply { mkdirs() }
+                val normalizedText = if (parsed.hasFrontmatter) text else buildString {
+                    appendLine("---")
+                    appendLine("name: ${escapeYamlScalar(baseSlug)}")
+                    appendLine("description: Imported Redcode skill")
+                    appendLine("---")
+                    appendLine()
+                    appendLine(text)
+                }
+                atomicWriteString(File(destFolder, "SKILL.md"), normalizedText)
+            } else {
+                val collected = LinkedHashMap<String, ByteArray>()
+                ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val rawName = entry.name.replace('\\', '/').trimStart('/')
+                        if (!entry.isDirectory && rawName.isNotEmpty()) {
+                            val parts = rawName.split('/')
+                            require(parts.none { it == ".." || it == "." || it.isEmpty() }) {
+                                "Archive contains an unsafe file path: $rawName"
+                            }
+                            if (!parts.first().startsWith("__MACOSX") && !parts.last().startsWith("._")) {
+                                collected[rawName] = zis.readBytes()
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+                require(collected.isNotEmpty()) { "Archive contains no readable files." }
+
+                val skillMdKey = collected.keys.firstOrNull { key ->
+                    key.equals("SKILL.md", ignoreCase = true) || key.endsWith("/SKILL.md", ignoreCase = true)
+                } ?: collected.keys.firstOrNull { key ->
+                    key.lowercase().endsWith(".md")
+                } ?: throw IllegalArgumentException("ZIP must contain SKILL.md or a Markdown skill file.")
+
+                val topPrefixes = collected.keys.mapNotNull { it.substringBefore('/', "") }.toSet()
+                val singlePrefix = if (collected.keys.all { '/' in it } && topPrefixes.size == 1) topPrefixes.first() else null
+                val skillMdBytes = collected[skillMdKey] ?: ByteArray(0)
+                val parsed = parseFrontmatterAndBody(skillMdBytes.toString(Charsets.UTF_8))
+                val slug = normalizeAgentId(parsed.name.ifBlank { singlePrefix ?: baseSlug }).ifEmpty { baseSlug }
+                val destFolder = File(skillsDir, slug)
+                val destCanonical = destFolder.canonicalFile
+                destCanonical.mkdirs()
+
+                for ((entryPath, contentBytes) in collected) {
+                    val rel = if (singlePrefix != null && entryPath.startsWith("$singlePrefix/")) {
+                        entryPath.removePrefix("$singlePrefix/")
+                    } else {
+                        entryPath
+                    }
+                    if (rel.isEmpty()) continue
+                    val finalRel = if (entryPath == skillMdKey && !rel.equals("SKILL.md", ignoreCase = true) && '/' !in rel) {
+                        "SKILL.md"
+                    } else {
+                        rel
+                    }
+                    val target = File(destCanonical, finalRel).canonicalFile
+                    require(target.path.startsWith("${destCanonical.path}${File.separator}")) {
+                        "Refusing to extract outside skill folder."
+                    }
+                    target.parentFile?.mkdirs()
+                    FileOutputStream(target).use { fos -> fos.write(contentBytes) }
+                }
+            }
+
+            val client = openCodeClientProvider()
+            val reloaded = runCatching { client.reloadLocation(server) }.getOrDefault(false)
+            loadStateInternal(server, requiresRestart = !reloaded)
+        }
+    }
+
+    override suspend fun deleteSkill(
+        server: OpenCodeServer,
+        skillId: String,
+    ): Result<OpenCodeManagedState> = withContext(Dispatchers.IO) {
+        runCatching {
+            val skillsDir = resolveSkillsRootDir(server)
+                ?: throw OpenCodeClientError("Local Redcode skills directory is unavailable on this server.")
+            val candidate = File(skillsDir, skillId)
+            val skillsCanonical = skillsDir.canonicalFile
+            val candidateCanonical = candidate.canonicalFile
+            require(candidateCanonical.path.startsWith("${skillsCanonical.path}${File.separator}")) {
+                "Invalid skill path."
+            }
+            if (candidateCanonical.exists()) {
+                candidateCanonical.deleteRecursively()
+            }
+            val client = openCodeClientProvider()
+            val reloaded = runCatching { client.reloadLocation(server) }.getOrDefault(false)
+            loadStateInternal(server, requiresRestart = !reloaded)
+        }
+    }
+
     override suspend fun restartServer(server: OpenCodeServer): Result<Unit> =
         hostBridgeProvider().restartServer(server)
 
@@ -510,14 +778,22 @@ class LiveOpenCodeConfigManager(
         val bridge = hostBridgeProvider()
         val dirEntry = documents.lastOrNull { it.type == "directory" }
         val docEntries = documents.filter { it.type == "document" }
-        val preferredDoc = docEntries.lastOrNull { doc ->
-            dirEntry == null || doc.path.startsWith(dirEntry.path)
-        } ?: docEntries.lastOrNull()
+        val preferredDoc = docEntries
+            .sortedBy { doc ->
+                when {
+                    doc.path.endsWith("/redcode.jsonc") || doc.path.endsWith("/redcode.json") -> 1
+                    else -> 0
+                }
+            }
+            .lastOrNull { doc ->
+                dirEntry == null || doc.path.startsWith(dirEntry.path)
+            } ?: docEntries.lastOrNull()
 
         val targetServerPath = preferredDoc?.path ?: dirEntry?.path?.let { dir ->
             val trimmed = dir.trimEnd('/')
-            val fileName = if (trimmed.endsWith("/redcode")) "redcode.json" else "opencode.json"
-            "$trimmed/$fileName"
+            "$trimmed/redcode.json"
+        } ?: "/root/.config/redcode/redcode.json".takeIf { fallback ->
+            bridge.resolveHostFile(server, fallback) != null
         }
         val hostFile = targetServerPath?.let { bridge.resolveHostFile(server, it) }
 
@@ -548,7 +824,7 @@ class LiveOpenCodeConfigManager(
             return it
         }
         // Preserve corrupted file and restore from .bak if valid.
-        AppLog.app.error { "Detected malformed OpenCode config at ${file.name}; attempting backup recovery" }
+        AppLog.app.error { "Detected malformed Redcode config at ${file.name}; attempting backup recovery" }
         runCatching {
             val corruptCopy = File(file.parentFile, "${file.name}.corrupt.${System.currentTimeMillis()}")
             file.copyTo(corruptCopy, overwrite = true)
@@ -1044,6 +1320,148 @@ class LiveOpenCodeConfigManager(
         }
     }
 
+    private fun upsertCustomProviderInRoot(
+        root: JsonObject,
+        providerId: String,
+        displayName: String,
+        baseUrl: String,
+        packageName: String,
+        models: List<OpenCodeModel>,
+    ): JsonObject {
+        val existingProviders = ((root["providers"] as? JsonObject) ?: (root["provider"] as? JsonObject))
+            ?.toMutableMap() ?: LinkedHashMap()
+        val prevObj = existingProviders[providerId] as? JsonObject
+        val existingModels = (prevObj?.get("models") as? JsonObject)?.toMutableMap() ?: LinkedHashMap()
+        for (m in models) {
+            existingModels[m.modelID] = buildJsonObject {
+                put("modelID", m.modelID)
+                put("name", m.name.ifBlank { m.modelID })
+            }
+        }
+        val providerObj = buildJsonObject {
+            put("name", displayName)
+            put("package", packageName)
+            put(
+                "settings",
+                buildJsonObject {
+                    put("baseURL", baseUrl)
+                },
+            )
+            if (existingModels.isNotEmpty()) {
+                put("models", JsonObject(existingModels))
+            }
+        }
+        existingProviders[providerId] = providerObj
+        return buildJsonObject {
+            if ("\$schema" !in root) put("\$schema", "https://opencode.ai/config.json")
+            root.forEach { (k, v) -> if (k != "providers" && k != "provider") put(k, v) }
+            put("providers", JsonObject(existingProviders))
+        }
+    }
+
+    private fun resolveSkillsRootDir(server: OpenCodeServer): File? =
+        hostBridgeProvider().resolveHostFile(server, "/root/.config/redcode/skills")
+
+    private fun mergeSkills(
+        server: OpenCodeServer,
+        liveSkills: List<ai.opencode.server.model.OpenCodeAutocompleteSkill>,
+    ): List<OpenCodeSkillConfig> {
+        val diskRoot = resolveSkillsRootDir(server)
+        val byId = LinkedHashMap<String, OpenCodeSkillConfig>()
+
+        diskRoot?.listFiles()?.forEach { entry ->
+            if (!entry.isDirectory) return@forEach
+            val md = File(entry, "SKILL.md").takeIf { it.isFile } ?: return@forEach
+            val raw = runCatching { md.readText(Charsets.UTF_8) }.getOrNull() ?: return@forEach
+            val parsed = parseFrontmatterAndBody(raw)
+            val id = entry.name
+            byId[id] = OpenCodeSkillConfig(
+                id = id,
+                name = parsed.name.ifBlank { id },
+                description = parsed.description,
+                content = parsed.body,
+                hostPath = md.absolutePath,
+                isBuiltIn = false,
+                isEditable = true,
+            )
+        }
+
+        for (live in liveSkills) {
+            val existing = byId[live.id]
+            if (existing != null) {
+                byId[live.id] = existing.copy(
+                    name = live.name.ifBlank { existing.name },
+                    description = live.description ?: existing.description,
+                )
+            } else {
+                val builtIn = live.id == "redcode" || live.id == "report" || live.id == "opencode"
+                byId[live.id] = OpenCodeSkillConfig(
+                    id = live.id,
+                    name = live.name.ifBlank { live.id },
+                    description = live.description.orEmpty(),
+                    content = "",
+                    hostPath = null,
+                    isBuiltIn = builtIn,
+                    isEditable = false,
+                )
+            }
+        }
+
+        return byId.values.sortedWith(
+            compareBy<OpenCodeSkillConfig> { it.isBuiltIn }
+                .thenBy { it.name.lowercase() },
+        )
+    }
+
+    private data class ParsedSkillMarkdown(
+        val hasFrontmatter: Boolean,
+        val name: String,
+        val description: String,
+        val body: String,
+    )
+
+    private fun parseFrontmatterAndBody(raw: String): ParsedSkillMarkdown {
+        val normalized = raw.replace("\r\n", "\n")
+        if (!normalized.startsWith("---\n")) {
+            return ParsedSkillMarkdown(hasFrontmatter = false, name = "", description = "", body = normalized.trim())
+        }
+        val endIdx = normalized.indexOf("\n---\n", startIndex = 4)
+        if (endIdx < 0) {
+            return ParsedSkillMarkdown(hasFrontmatter = false, name = "", description = "", body = normalized.trim())
+        }
+        val yaml = normalized.substring(4, endIdx)
+        val body = normalized.substring(endIdx + 5).trim()
+        var name = ""
+        var desc = ""
+        for (line in yaml.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("name:", ignoreCase = true)) {
+                name = unquoteYamlScalar(trimmed.substringAfter(':'))
+            } else if (trimmed.startsWith("description:", ignoreCase = true)) {
+                desc = unquoteYamlScalar(trimmed.substringAfter(':'))
+            }
+        }
+        return ParsedSkillMarkdown(hasFrontmatter = true, name = name, description = desc, body = body)
+    }
+
+    private fun escapeYamlScalar(value: String): String {
+        val clean = value.replace("\r", " ").replace("\n", " ").trim()
+        return if (clean.any { it in listOf(':', '#', '"', '\'', '-', '[', ']') }) {
+            "\"${clean.replace("\"", "\\\"")}\""
+        } else {
+            clean
+        }
+    }
+
+    private fun unquoteYamlScalar(raw: String): String {
+        val t = raw.trim()
+        return if ((t.startsWith("\"") && t.endsWith("\"")) || (t.startsWith("'") && t.endsWith("'"))) {
+            t.substring(1, t.length - 1)
+        } else {
+            t
+        }
+    }
+
     private fun probeProviderModelsLive(
         providerId: String,
         providerInfo: ai.opencode.server.model.OpenCodeProviderInfo?,
@@ -1051,23 +1469,32 @@ class LiveOpenCodeConfigManager(
     ): ProviderAuthCheckResult {
         val endpoint = resolveModelsProbeSpec(providerId, providerInfo)
             ?: return ProviderAuthCheckResult.Verified(emptyList(), validatedLive = false)
+        return probeEndpointModels(providerId, endpoint, apiKey)
+    }
 
+    private fun probeEndpointModels(
+        providerId: String,
+        endpoint: ProbeSpec,
+        apiKey: String,
+    ): ProviderAuthCheckResult {
         val http = transportProvider().request
         val client = http.newBuilder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()
 
-        val reqUrl = if (endpoint.isGoogle) "${endpoint.url}?key=$apiKey" else endpoint.url
+        val reqUrl = if (endpoint.isGoogle && apiKey.isNotEmpty()) "${endpoint.url}?key=$apiKey" else endpoint.url
         val reqBuilder = Request.Builder()
             .url(reqUrl)
             .get()
             .header("Accept", "application/json")
-        if (endpoint.isAnthropic) {
-            reqBuilder.header("x-api-key", apiKey)
-            reqBuilder.header("anthropic-version", "2023-06-01")
-        } else if (!endpoint.isGoogle) {
-            reqBuilder.header("Authorization", "Bearer $apiKey")
+        if (apiKey.isNotEmpty()) {
+            if (endpoint.isAnthropic) {
+                reqBuilder.header("x-api-key", apiKey)
+                reqBuilder.header("anthropic-version", "2023-06-01")
+            } else if (!endpoint.isGoogle) {
+                reqBuilder.header("Authorization", "Bearer $apiKey")
+            }
         }
 
         return try {
@@ -1151,9 +1578,9 @@ class LiveOpenCodeConfigManager(
             }
         }
         val dataArr = root["data"] as? JsonArray ?: return emptyList()
-        return dataArr.mapNotNull { el ->
-            val obj = el as? JsonObject ?: return@mapNotNull null
-            val id = obj["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+        return dataArr.mapIndexedNotNull { idx, el ->
+            val obj = el as? JsonObject ?: return@mapIndexedNotNull null
+            val id = obj["id"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
             val name = obj["display_name"]?.jsonPrimitive?.content
                 ?: obj["name"]?.jsonPrimitive?.content
                 ?: id
@@ -1162,14 +1589,22 @@ class LiveOpenCodeConfigManager(
                 ?: (obj["top_provider"] as? JsonObject)?.get("context_length")?.jsonPrimitive?.intOrNull
             val caps = obj["capabilities"] as? JsonObject
             val supportsTemp = caps?.get("temperature")?.jsonPrimitive?.booleanOrNull ?: true
-            OpenCodeModel(
-                modelID = id,
-                providerID = providerId,
-                name = name,
-                contextLimit = ctx,
-                supportsTemperature = supportsTemp,
+            val created = obj["created"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+            Triple(
+                created,
+                idx,
+                OpenCodeModel(
+                    modelID = id,
+                    providerID = providerId,
+                    name = name,
+                    contextLimit = ctx,
+                    supportsTemperature = supportsTemp,
+                ),
             )
-        }
+        }.sortedWith(
+            compareByDescending<Triple<Long, Int, OpenCodeModel>> { it.first }
+                .thenBy { it.second },
+        ).map { it.third }
     }
 
     private fun mergeDiscoveredModels(

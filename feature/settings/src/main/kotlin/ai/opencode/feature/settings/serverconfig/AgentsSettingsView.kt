@@ -179,7 +179,6 @@ fun AgentsSettingsView(store: SettingsStore) {
     ServerConfigDeleteConfirmDialog(target = state.deleteTarget, send = send)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AgentCardRow(
     agent: OpenCodeAgentConfig,
@@ -189,12 +188,20 @@ private fun AgentCardRow(
 ) {
     val colors = OpenCodeTheme.colors
     val modelLabel = remember(agent.model, models) { displayModelName(agent.model, models) }
-    val statusText = if (agent.enabled) {
-        stringResource(R.string.settings_agents_status_active)
-    } else {
-        stringResource(R.string.settings_mcp_status_disabled)
+    val summaryText = remember(agent.description, modelLabel) {
+        agent.description.trim()
+            .lineSequence()
+            .firstOrNull()
+            ?.take(96)
+            ?.ifBlank { null }
+            ?: modelLabel
+            ?: "Inherits workspace model"
     }
-    val statusColor = if (agent.enabled) SettingsTint.Green.color() else colors.secondaryText
+    val tint = when {
+        agent.isDefault -> SettingsTint.Green.color()
+        agent.mode == OpenCodeAgentMode.Primary -> SettingsTint.Purple.color()
+        else -> SettingsTint.Blue.color()
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingsRowFrame(
@@ -202,16 +209,15 @@ private fun AgentCardRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .background(colors.inlineCodeFill, RoundedCornerShape(OpenCodeRadius.control))
-                    .border(1.dp, colors.border, RoundedCornerShape(OpenCodeRadius.control)),
+                    .size(34.dp)
+                    .background(tint.copy(alpha = 0.14f), RoundedCornerShape(OpenCodeRadius.control)),
                 contentAlignment = Alignment.Center,
             ) {
                 OpenCodeIcon(
                     symbol = if (agent.mode == OpenCodeAgentMode.Primary) SFSymbol.Sparkles else SFSymbol.Person2,
                     contentDescription = null,
-                    size = 18.dp,
-                    tint = if (agent.isDefault) MaterialTheme.colorScheme.primary else colors.secondaryText,
+                    size = 16.dp,
+                    tint = tint,
                 )
             }
 
@@ -221,94 +227,70 @@ private fun AgentCardRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = agent.name,
+                        text = agent.name.replaceFirstChar { it.uppercase() },
                         style = SettingsText.title,
-                        color = colors.text,
+                        color = if (agent.enabled) colors.text else colors.secondaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (agent.isDefault) {
-                        SettingsBadge(stringResource(R.string.settings_agents_default_badge))
+                        ConfigStatusBadge(
+                            text = stringResource(R.string.settings_agents_default_badge),
+                            color = SettingsTint.Green.color(),
+                        )
+                    } else if (!agent.enabled) {
+                        ConfigStatusBadge(
+                            text = stringResource(R.string.settings_mcp_status_disabled),
+                            color = colors.tertiaryText,
+                        )
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ConfigStatusBadge(text = statusText, color = statusColor)
-                    Text(
-                        text = modelLabel ?: stringResource(R.string.settings_agents_inherits_default_model),
-                        style = SettingsText.summary,
-                        color = colors.tertiaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = summaryText,
+                    style = SettingsText.summary,
+                    color = colors.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             OpenCodeSwitch(
                 checked = agent.enabled,
                 onCheckedChange = { on -> send(ServerConfigFeature.Action.AgentEnabledToggled(agent.id, on)) },
             )
-            OpenCodeIcon(
-                symbol = if (expanded) SFSymbol.ChevronUp else SFSymbol.ChevronDown,
-                contentDescription = null,
-                size = 16.dp,
-                tint = colors.tertiaryText,
-            )
         }
 
         ConfigExpandableContent(visible = expanded) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 68.dp, end = 16.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = 66.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (agent.description.isNotBlank()) {
-                    Text(
-                        text = agent.description,
-                        style = SettingsText.summary,
-                        color = colors.secondaryText,
-                    )
+                modelLabel?.let { lbl ->
+                    SettingsBadge(lbl)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SettingsBadge(
-                        if (agent.mode == OpenCodeAgentMode.Primary) {
-                            stringResource(R.string.settings_agents_mode_primary)
-                        } else {
-                            stringResource(R.string.settings_agents_mode_subagent)
-                        },
-                    )
-                    agent.temperature?.let { temp ->
-                        SettingsBadge("Temp ${"%.2f".format(temp).trimEnd('0').trimEnd('.')}")
-                    }
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (agent.mode == OpenCodeAgentMode.Primary && !agent.isDefault && agent.enabled) {
-                        ConfigActionChip(
-                            label = stringResource(R.string.settings_agents_set_default),
-                            symbol = SFSymbol.CheckmarkCircle,
-                            tint = SettingsTint.Green.color(),
-                            onClick = { send(ServerConfigFeature.Action.AgentSetDefaultTapped(agent.id)) },
-                        )
-                    }
+                if (agent.mode == OpenCodeAgentMode.Primary && !agent.isDefault && agent.enabled) {
                     ConfigActionChip(
-                        label = stringResource(R.string.settings_config_edit),
-                        symbol = SFSymbol.Pencil,
-                        onClick = { send(ServerConfigFeature.Action.AgentEditTapped(agent)) },
+                        label = stringResource(R.string.settings_agents_set_default),
+                        symbol = SFSymbol.CheckmarkCircle,
+                        tint = SettingsTint.Green.color(),
+                        onClick = { send(ServerConfigFeature.Action.AgentSetDefaultTapped(agent.id)) },
                     )
-                    if (!agent.isBuiltIn) {
-                        ConfigActionChip(
-                            label = stringResource(R.string.settings_config_delete),
-                            symbol = SFSymbol.Trash,
-                            tint = colors.destructive,
-                            onClick = { send(ServerConfigFeature.Action.AgentDeleteTapped(agent.id, agent.name)) },
-                        )
-                    }
+                }
+                ConfigActionChip(
+                    label = stringResource(R.string.settings_config_edit),
+                    symbol = SFSymbol.Pencil,
+                    onClick = { send(ServerConfigFeature.Action.AgentEditTapped(agent)) },
+                )
+                if (!agent.isBuiltIn) {
+                    ConfigActionChip(
+                        label = stringResource(R.string.settings_config_delete),
+                        symbol = SFSymbol.Trash,
+                        tint = colors.destructive,
+                        onClick = { send(ServerConfigFeature.Action.AgentDeleteTapped(agent.id, agent.name)) },
+                    )
                 }
             }
         }

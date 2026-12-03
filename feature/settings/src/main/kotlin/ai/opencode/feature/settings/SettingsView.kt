@@ -1,6 +1,7 @@
 package ai.opencode.feature.settings
 
 import ai.opencode.core.R as CoreR
+import ai.opencode.core.dependencies.dependency
 import ai.opencode.core.experiments.ExperimentalFeature
 import ai.opencode.core.experiments.key
 import ai.opencode.core.motion.MotionPhase
@@ -29,6 +30,7 @@ import ai.opencode.feature.settings.onboarding.OnboardingPlaygroundView
 import ai.opencode.feature.settings.serverconfig.AgentsSettingsView
 import ai.opencode.feature.settings.serverconfig.McpSettingsView
 import ai.opencode.feature.settings.serverconfig.ProvidersSettingsView
+import ai.opencode.feature.settings.serverconfig.SkillsSettingsView
 import ai.opencode.feature.settings.serverdetails.ServerDetailsPage
 import ai.opencode.feature.settings.whatsnew.WhatsNewDetailPage
 import ai.opencode.feature.settings.whatsnew.WhatsNewListPage
@@ -42,11 +44,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -61,7 +65,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -160,6 +166,7 @@ private fun SettingsPageContent(store: SettingsStore, page: SettingsPage) {
         SettingsPage.Mcps -> McpSettingsView(store)
         SettingsPage.Agents -> AgentsSettingsView(store)
         SettingsPage.Providers -> ProvidersSettingsView(store)
+        SettingsPage.Skills -> SkillsSettingsView(store)
         is SettingsPage.Experimental -> ExperimentalSettingsView(store, focus = page.focus?.let(ExperimentalFeature::fromRawValue))
         SettingsPage.Developer -> DeveloperSettingsView(store)
         SettingsPage.Playgrounds -> PlaygroundsSettingsView(store)
@@ -283,6 +290,12 @@ private fun SettingsRootPage(store: SettingsStore) {
     val developerMode by remember { shared(SharedKeys.developerMode).flow }.collectAsState()
     val hideModels by remember { shared(ExperimentalFeature.hideModels.key).flow }.collectAsState()
     val notificationPermission by store.observe { it.notifications.permission }
+    val unifiedUpdater = remember { dependency(UnifiedUpdateClient) }
+    val updateState by unifiedUpdater.state.collectAsState()
+    val updateScope = rememberCoroutineScope()
+    LaunchedEffect(unifiedUpdater) {
+        unifiedUpdater.refreshVersions()
+    }
     val returnFocus = rememberSettingsReturnFocus(store, page = null)
     val push = { page: SettingsPage ->
         returnFocus.opened(page)
@@ -320,6 +333,13 @@ private fun SettingsRootPage(store: SettingsStore) {
                     SettingsTint.Blue,
                     modifier = returnFocus.on(SettingsPage.Providers),
                 ) { push(SettingsPage.Providers) }
+                SettingsDivider(inset = true)
+                SettingsRow(
+                    stringResource(R.string.settings_skills_title),
+                    "square.stack",
+                    SettingsTint.Orange,
+                    modifier = returnFocus.on(SettingsPage.Skills),
+                ) { push(SettingsPage.Skills) }
             }
             // Preferences: Appearance, Language, Sessions, Models, Voice and Notifications.
             settingsSection(key = "preferences") {
@@ -344,6 +364,35 @@ private fun SettingsRootPage(store: SettingsStore) {
                     SettingsDivider(inset = true)
                     SettingsRow(stringResource(R.string.settings_notifications_title), "bell.badge.fill", SettingsTint.Red, modifier = returnFocus.on(SettingsPage.Notifications)) {
                         push(SettingsPage.Notifications)
+                    }
+                }
+            }
+            settingsSection(
+                key = "updates",
+                footer = {
+                    val feedback = updateState.errorMessage ?: updateState.statusMessage
+                    if (!feedback.isNullOrBlank()) {
+                        Text(
+                            text = feedback,
+                            style = OpenCodeTextStyles.footnote,
+                            color = if (updateState.errorMessage != null) OpenCodeTheme.colors.destructive else OpenCodeTheme.colors.secondaryText,
+                        )
+                    }
+                },
+            ) {
+                val cliTag = updateState.cliInstalledVersion.ifBlank { "bundled" }
+                SettingsRow(
+                    title = if (updateState.isChecking || updateState.isUpdatingCli) {
+                        stringResource(R.string.settings_updates_checking)
+                    } else {
+                        stringResource(R.string.settings_updates_title)
+                    },
+                    symbol = "arrow.down.circle.fill",
+                    tint = SettingsTint.Green,
+                    badge = if (updateState.isChecking || updateState.isUpdatingCli) "…" else cliTag,
+                ) {
+                    if (!updateState.isChecking && !updateState.isUpdatingCli) {
+                        updateScope.launch { unifiedUpdater.checkAndUpdateAll() }
                     }
                 }
             }

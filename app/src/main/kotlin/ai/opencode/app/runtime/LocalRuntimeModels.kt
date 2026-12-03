@@ -90,6 +90,8 @@ interface LocalRuntimeClient {
     suspend fun ensureSetupAndStart(): Result<OpenCodeServer>
     suspend fun startServerIfReady(): Result<OpenCodeServer>
     suspend fun restartServer(): Result<Unit> = startServerIfReady().map {}
+    fun installedCliVersion(): String = BundledRuntimeSource.PINNED_REDCODE_VERSION
+    suspend fun installCliBinaryAndRestart(stagedBinary: java.io.File, newVersion: String): Result<Unit> = Result.success(Unit)
     fun stopServer()
     fun markPermissionsPrompted()
 

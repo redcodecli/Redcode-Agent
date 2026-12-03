@@ -11,6 +11,8 @@ import ai.opencode.server.OpenCodeClient
 import ai.opencode.server.OpenCodeServer
 import ai.opencode.server.OpenCodeServerEvent
 import ai.opencode.server.config.OpenCodeConfigClient
+import ai.opencode.server.model.CustomProviderProtocol
+import ai.opencode.server.model.CustomProviderSaveResult
 import ai.opencode.server.model.OpenCodeAgentConfig
 import ai.opencode.server.model.OpenCodeAgentMode
 import ai.opencode.server.model.OpenCodeIntegrationInfo
@@ -20,6 +22,7 @@ import ai.opencode.server.model.OpenCodeMcpTool
 import ai.opencode.server.model.OpenCodeMcpTransport
 import ai.opencode.server.model.OpenCodeModel
 import ai.opencode.server.model.OpenCodePermissionRule
+import ai.opencode.server.model.OpenCodeSkillConfig
 import ai.opencode.server.model.ProviderAuthCheckResult
 import kotlinx.coroutines.flow.catch
 
@@ -126,10 +129,43 @@ class ServerConfigFeature : Reducer<ServerConfigFeature.State, ServerConfigFeatu
         val completed: Boolean = false,
     )
 
+    data class CustomProviderDraft(
+        val displayName: String = "",
+        val providerId: String = "",
+        val baseUrl: String = "https://",
+        val apiKey: String = "",
+        val protocol: CustomProviderProtocol = CustomProviderProtocol.OpenAICompatible,
+        val fetchedModels: List<OpenCodeModel> = emptyList(),
+        val isFetchingModels: Boolean = false,
+        val isSaving: Boolean = false,
+        val infoMessage: String? = null,
+        val error: String? = null,
+    )
+
+    data class SkillEditorState(
+        val originalId: String? = null,
+        val name: String = "",
+        val description: String = "",
+        val instructions: String = "",
+        val isSaving: Boolean = false,
+        val error: String? = null,
+    ) {
+        companion object {
+            fun create(): SkillEditorState = SkillEditorState()
+            fun edit(skill: OpenCodeSkillConfig): SkillEditorState = SkillEditorState(
+                originalId = skill.id,
+                name = skill.name,
+                description = skill.description,
+                instructions = skill.content,
+            )
+        }
+    }
+
     sealed interface DeleteTarget {
         data class Mcp(val name: String) : DeleteTarget
         data class Agent(val id: String, val name: String) : DeleteTarget
         data class Provider(val integrationId: String, val name: String) : DeleteTarget
+        data class Skill(val id: String, val name: String) : DeleteTarget
     }
 
     data class State(
@@ -152,6 +188,8 @@ class ServerConfigFeature : Reducer<ServerConfigFeature.State, ServerConfigFeatu
         val mcpEditor: McpEditorState? = null,
         val agentEditor: AgentEditorState? = null,
         val providerConnect: ProviderConnectState? = null,
+        val customProvider: CustomProviderDraft? = null,
+        val skillEditor: SkillEditorState? = null,
         val deleteTarget: DeleteTarget? = null,
     ) {
         fun modelsForProvider(providerId: String): List<OpenCodeModel> {
@@ -209,6 +247,25 @@ class ServerConfigFeature : Reducer<ServerConfigFeature.State, ServerConfigFeatu
         data class ProviderConnectFinished(val providerId: String, val outcome: ProviderAuthCheckResult) : Action
         data class DefaultModelSelected(val providerId: String, val modelId: String) : Action
         data class ProviderDisconnectTapped(val integrationId: String, val name: String) : Action
+
+        // Custom Provider
+        data object CustomProviderOpenTapped : Action
+        data class CustomProviderChanged(val draft: CustomProviderDraft) : Action
+        data object CustomProviderDismissed : Action
+        data object CustomProviderFetchModelsTapped : Action
+        data class CustomProviderFetchFinished(val outcome: ProviderAuthCheckResult) : Action
+        data object CustomProviderSaveSubmitted : Action
+        data class CustomProviderSaveFinished(val outcome: CustomProviderSaveResult) : Action
+
+        // Skills
+        data object SkillCreateTapped : Action
+        data class SkillEditTapped(val skill: OpenCodeSkillConfig) : Action
+        data class SkillEditorChanged(val editor: SkillEditorState) : Action
+        data object SkillEditorDismissed : Action
+        data object SkillSaveSubmitted : Action
+        data class SkillImportSubmitted(val fileName: String, val bytes: ByteArray) : Action
+        data class SkillDeleteTapped(val skillId: String, val name: String) : Action
+        data class SkillOperationFinished(val result: Result<OpenCodeManagedState>, val notice: String, val closeEditor: Boolean = false) : Action
 
         // Delete confirm
         data object DeleteDismissed : Action
@@ -700,6 +757,201 @@ class ServerConfigFeature : Reducer<ServerConfigFeature.State, ServerConfigFeatu
             state.copy(deleteTarget = DeleteTarget.Provider(action.integrationId, action.name)),
         )
 
+        // --- Custom Provider ---
+        Action.CustomProviderOpenTapped -> Reduced(
+            state.copy(customProvider = CustomProviderDraft(), actionError = null),
+        )
+
+        is Action.CustomProviderChanged -> Reduced(
+            state.copy(customProvider = action.draft.copy(error = null)),
+        )
+
+        Action.CustomProviderDismissed -> if (state.customProvider?.isSaving == true || state.customProvider?.isFetchingModels == true) {
+            Reduced(state)
+        } else {
+            Reduced(state.copy(customProvider = null))
+        }
+
+        Action.CustomProviderFetchModelsTapped -> {
+            val draft = state.customProvider ?: return Reduced(state)
+            if (draft.isFetchingModels || draft.isSaving) return Reduced(state)
+            val cfg = configClient
+            val id = draft.providerId.ifBlank { draft.displayName }.trim().ifEmpty { "custom-provider" }
+            Reduced(
+                state.copy(customProvider = draft.copy(isFetchingModels = true, error = null, infoMessage = null)),
+                Effect.run<Action> { send ->
+                    send(Action.CustomProviderFetchFinished(cfg.fetchCustomProviderModels(id, draft.baseUrl, draft.apiKey, draft.protocol)))
+                },
+            )
+        }
+
+        is Action.CustomProviderFetchFinished -> {
+            val draft = state.customProvider ?: return Reduced(state)
+            when (val outcome = action.outcome) {
+                is ProviderAuthCheckResult.InvalidKey -> Reduced(
+                    state.copy(customProvider = draft.copy(isFetchingModels = false, error = outcome.message)),
+                )
+                is ProviderAuthCheckResult.NetworkFailure -> Reduced(
+                    state.copy(customProvider = draft.copy(isFetchingModels = false, error = outcome.message)),
+                )
+                is ProviderAuthCheckResult.Verified -> Reduced(
+                    state.copy(
+                        customProvider = draft.copy(
+                            isFetchingModels = false,
+                            fetchedModels = outcome.models,
+                            infoMessage = if (outcome.models.isEmpty()) {
+                                "Endpoint reachable, no /models returned yet — you can still save."
+                            } else {
+                                "Fetched ${outcome.models.size} latest model(s)."
+                            },
+                            error = null,
+                        ),
+                    ),
+                )
+            }
+        }
+
+        Action.CustomProviderSaveSubmitted -> {
+            val draft = state.customProvider ?: return Reduced(state)
+            if (draft.isSaving || draft.isFetchingModels) return Reduced(state)
+            val cfg = configClient
+            val server = state.server
+            Reduced(
+                state.copy(customProvider = draft.copy(isSaving = true, error = null)),
+                Effect.run<Action> { send ->
+                    send(
+                        Action.CustomProviderSaveFinished(
+                            cfg.saveCustomProvider(
+                                server = server,
+                                providerId = draft.providerId,
+                                displayName = draft.displayName,
+                                baseUrl = draft.baseUrl,
+                                apiKey = draft.apiKey,
+                                protocol = draft.protocol,
+                                models = draft.fetchedModels,
+                            ),
+                        ),
+                    )
+                },
+            )
+        }
+
+        is Action.CustomProviderSaveFinished -> when (val outcome = action.outcome) {
+            is CustomProviderSaveResult.Failed -> Reduced(
+                state.copy(customProvider = state.customProvider?.copy(isSaving = false, error = outcome.message)),
+            )
+            is CustomProviderSaveResult.Saved -> {
+                val pId = (state.customProvider?.providerId?.ifBlank { state.customProvider.displayName } ?: "")
+                    .trim().lowercase()
+                val updatedMap = if (outcome.fetchedModels.isNotEmpty() && pId.isNotEmpty()) {
+                    state.fetchedModelsByProvider + (pId to outcome.fetchedModels)
+                } else {
+                    state.fetchedModelsByProvider
+                }
+                Reduced(
+                    state.copy(
+                        managed = outcome.state,
+                        customProvider = null,
+                        fetchedModelsByProvider = updatedMap,
+                        statusNotice = "Saved custom provider (${outcome.fetchedModels.size} models).",
+                    ),
+                    Effect.run { haptics.play(Haptic.confirm) },
+                )
+            }
+        }
+
+        // --- Skills ---
+        Action.SkillCreateTapped -> Reduced(
+            state.copy(skillEditor = SkillEditorState.create(), actionError = null),
+        )
+
+        is Action.SkillEditTapped -> Reduced(
+            state.copy(skillEditor = SkillEditorState.edit(action.skill), actionError = null),
+        )
+
+        is Action.SkillEditorChanged -> Reduced(
+            state.copy(skillEditor = action.editor.copy(error = null)),
+        )
+
+        Action.SkillEditorDismissed -> if (state.skillEditor?.isSaving == true) {
+            Reduced(state)
+        } else {
+            Reduced(state.copy(skillEditor = null))
+        }
+
+        Action.SkillSaveSubmitted -> {
+            val ed = state.skillEditor ?: return Reduced(state)
+            if (ed.isSaving) return Reduced(state)
+            if (ed.name.trim().isEmpty()) {
+                return Reduced(state.copy(skillEditor = ed.copy(error = "Enter a skill name.")))
+            }
+            if (ed.instructions.trim().isEmpty()) {
+                return Reduced(state.copy(skillEditor = ed.copy(error = "Enter Markdown instructions.")))
+            }
+            val server = state.server
+            val cfg = configClient
+            Reduced(
+                state.copy(skillEditor = ed.copy(isSaving = true, error = null)),
+                Effect.run<Action> { send ->
+                    send(
+                        Action.SkillOperationFinished(
+                            result = cfg.saveCustomSkill(server, ed.originalId, ed.name, ed.description, ed.instructions),
+                            notice = "Saved skill \"${ed.name.trim()}\" to Redcode.",
+                            closeEditor = true,
+                        ),
+                    )
+                },
+            )
+        }
+
+        is Action.SkillImportSubmitted -> {
+            val server = state.server
+            val cfg = configClient
+            Reduced(
+                state.copy(isMutating = true, actionError = null),
+                Effect.run<Action> { send ->
+                    send(
+                        Action.SkillOperationFinished(
+                            result = cfg.importSkillArchive(server, action.fileName, action.bytes),
+                            notice = "Imported skill from ${action.fileName}.",
+                            closeEditor = false,
+                        ),
+                    )
+                },
+            )
+        }
+
+        is Action.SkillDeleteTapped -> Reduced(
+            state.copy(deleteTarget = DeleteTarget.Skill(action.skillId, action.name)),
+        )
+
+        is Action.SkillOperationFinished -> action.result.fold(
+            onSuccess = { loaded ->
+                Reduced(
+                    state.copy(
+                        managed = loaded,
+                        isMutating = false,
+                        skillEditor = if (action.closeEditor) null else state.skillEditor,
+                        statusNotice = action.notice,
+                    ),
+                    Effect.run { haptics.play(Haptic.confirm) },
+                )
+            },
+            onFailure = { error ->
+                Reduced(
+                    state.copy(
+                        isMutating = false,
+                        skillEditor = if (action.closeEditor) {
+                            state.skillEditor?.copy(isSaving = false, error = error.message ?: "Could not save skill.")
+                        } else {
+                            state.skillEditor
+                        },
+                        actionError = if (action.closeEditor) null else (error.message ?: "Could not process skill."),
+                    ),
+                )
+            },
+        )
+
         // --- Delete / Disconnect Confirm ---
         Action.DeleteDismissed -> Reduced(state.copy(deleteTarget = null))
 
@@ -718,6 +970,9 @@ class ServerConfigFeature : Reducer<ServerConfigFeature.State, ServerConfigFeatu
                     }
                     is DeleteTarget.Provider -> Effect.run<Action> { send ->
                         send(Action.MutationFinished(cfg.disconnectProvider(server, target.integrationId), "Disconnected \"${target.name}\"."))
+                    }
+                    is DeleteTarget.Skill -> Effect.run<Action> { send ->
+                        send(Action.MutationFinished(cfg.deleteSkill(server, target.id), "Deleted skill \"${target.name}\"."))
                     }
                 },
             )

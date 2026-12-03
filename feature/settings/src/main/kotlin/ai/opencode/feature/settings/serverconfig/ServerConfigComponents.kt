@@ -475,6 +475,11 @@ internal fun ServerConfigDeleteConfirmDialog(
             stringResource(R.string.settings_providers_disconnect_message, target.name),
             stringResource(R.string.settings_providers_disconnect),
         )
+        is ServerConfigFeature.DeleteTarget.Skill -> Triple(
+            stringResource(R.string.settings_skills_delete_title, target.name),
+            stringResource(R.string.settings_skills_delete_message),
+            stringResource(R.string.settings_config_delete),
+        )
     }
     OpenCodeAlertDialog(
         onDismissRequest = { send(ServerConfigFeature.Action.DeleteDismissed) },

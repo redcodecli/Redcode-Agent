@@ -270,7 +270,7 @@ class LiveUpdateManager(
                         },
                         downloadedApkPath = existingApk,
                         totalBytes = if (remote.assetSizeBytes > 0L) remote.assetSizeBytes else currentState.totalBytes,
-                        isDialogVisible = !dismissedSameVersion || currentState.isDialogVisible,
+                        isDialogVisible = force || !dismissedSameVersion || currentState.isDialogVisible,
                         errorMessage = null,
                         lastCheckedAtMillis = lastProcessCheckAtMs,
                     )

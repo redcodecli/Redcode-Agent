@@ -1,6 +1,8 @@
 package ai.opencode.app
 
 import ai.opencode.app.runtime.LOCAL_SERVER_PORT
+import ai.opencode.app.update.LiveUnifiedUpdateManager
+import ai.opencode.feature.settings.UnifiedUpdateClient
 import ai.opencode.app.runtime.LOCAL_SERVER_URL
 import ai.opencode.app.runtime.LocalRuntimeClient
 import ai.opencode.core.dependencies.DependencyValues
@@ -107,6 +109,7 @@ internal object AppDependencies {
                 },
             )
             this[VoiceScreenActivityRegistry] = registry
+            this[UnifiedUpdateClient] = LiveUnifiedUpdateManager()
             this[OpenCodeConfigHostBridge] = object : OpenCodeConfigHostBridge {
                 private fun isLocalServer(server: OpenCodeServer): Boolean =
                     server.url.startsWith(LOCAL_SERVER_URL) || server.url.contains("127.0.0.1:$LOCAL_SERVER_PORT")
