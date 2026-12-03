@@ -12,6 +12,8 @@ import ai.opencode.feature.settings.serverdetails.ServerBrand
 import ai.opencode.server.OpenCodeClient
 import ai.opencode.server.OpenCodeServer
 import ai.opencode.server.config.OpenCodeConfigClient
+import ai.opencode.server.model.CustomProviderProtocol
+import ai.opencode.server.model.CustomProviderSaveResult
 import ai.opencode.server.model.OpenCodeAgentConfig
 import ai.opencode.server.model.OpenCodeAgentMode
 import ai.opencode.server.model.OpenCodeIntegrationInfo
@@ -71,6 +73,31 @@ class ServerConfigFeatureTests {
         override suspend fun setDefaultModel(server: OpenCodeServer, providerId: String, modelId: String) =
             onSetDefaultModel(providerId, modelId)
         override suspend fun disconnectProvider(server: OpenCodeServer, integrationId: String) = Result.success(load)
+        override suspend fun fetchCustomProviderModels(
+            providerId: String,
+            baseUrl: String,
+            apiKey: String,
+            protocol: CustomProviderProtocol,
+        ) = ProviderAuthCheckResult.Verified(emptyList(), validatedLive = false)
+        override suspend fun saveCustomProvider(
+            server: OpenCodeServer,
+            providerId: String,
+            displayName: String,
+            baseUrl: String,
+            apiKey: String,
+            protocol: CustomProviderProtocol,
+            models: List<OpenCodeModel>,
+        ) = CustomProviderSaveResult.Saved(load, models, validatedLive = false)
+        override suspend fun saveCustomSkill(
+            server: OpenCodeServer,
+            id: String?,
+            name: String,
+            description: String,
+            instructions: String,
+        ) = Result.success(load)
+        override suspend fun importSkillArchive(server: OpenCodeServer, fileName: String, bytes: ByteArray) =
+            Result.success(load)
+        override suspend fun deleteSkill(server: OpenCodeServer, skillId: String) = Result.success(load)
         override suspend fun restartServer(server: OpenCodeServer) = Result.success(Unit)
     }
 

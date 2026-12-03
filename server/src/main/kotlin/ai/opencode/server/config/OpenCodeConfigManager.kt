@@ -84,7 +84,8 @@ interface OpenCodeConfigClient {
     suspend fun setDefaultAgent(server: OpenCodeServer, agentId: String): Result<OpenCodeManagedState>
     suspend fun deleteAgent(server: OpenCodeServer, agentId: String): Result<OpenCodeManagedState>
     suspend fun authenticateProviderAndFetchModels(server: OpenCodeServer, providerId: String, apiKey: String): ProviderAuthCheckResult
-    suspend fun fetchCustomProviderModels(providerId: String, baseUrl: String, apiKey: String, protocol: CustomProviderProtocol): ProviderAuthCheckResult
+    suspend fun fetchCustomProviderModels(providerId: String, baseUrl: String, apiKey: String, protocol: CustomProviderProtocol): ProviderAuthCheckResult =
+        ProviderAuthCheckResult.Verified(emptyList(), validatedLive = false)
     suspend fun saveCustomProvider(
         server: OpenCodeServer,
         providerId: String,
@@ -93,13 +94,16 @@ interface OpenCodeConfigClient {
         apiKey: String,
         protocol: CustomProviderProtocol,
         models: List<OpenCodeModel>,
-    ): CustomProviderSaveResult
+    ): CustomProviderSaveResult = CustomProviderSaveResult.Saved(OpenCodeManagedState(serverID = server.persistenceID), models, validatedLive = false)
     suspend fun fetchProviderModels(server: OpenCodeServer, providerId: String): Result<List<OpenCodeModel>>
     suspend fun setDefaultModel(server: OpenCodeServer, providerId: String, modelId: String): Result<OpenCodeManagedState>
     suspend fun disconnectProvider(server: OpenCodeServer, integrationId: String): Result<OpenCodeManagedState>
-    suspend fun saveCustomSkill(server: OpenCodeServer, id: String?, name: String, description: String, instructions: String): Result<OpenCodeManagedState>
-    suspend fun importSkillArchive(server: OpenCodeServer, fileName: String, bytes: ByteArray): Result<OpenCodeManagedState>
-    suspend fun deleteSkill(server: OpenCodeServer, skillId: String): Result<OpenCodeManagedState>
+    suspend fun saveCustomSkill(server: OpenCodeServer, id: String?, name: String, description: String, instructions: String): Result<OpenCodeManagedState> =
+        Result.success(OpenCodeManagedState(serverID = server.persistenceID))
+    suspend fun importSkillArchive(server: OpenCodeServer, fileName: String, bytes: ByteArray): Result<OpenCodeManagedState> =
+        Result.success(OpenCodeManagedState(serverID = server.persistenceID))
+    suspend fun deleteSkill(server: OpenCodeServer, skillId: String): Result<OpenCodeManagedState> =
+        Result.success(OpenCodeManagedState(serverID = server.persistenceID))
     suspend fun restartServer(server: OpenCodeServer): Result<Unit>
 
     companion object Key : DependencyKey<OpenCodeConfigClient> {
