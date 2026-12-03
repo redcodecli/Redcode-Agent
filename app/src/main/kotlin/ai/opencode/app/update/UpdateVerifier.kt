@@ -84,7 +84,7 @@ class UpdateVerifier(
             }
 
             val expectedReleaseCert = release.signingCertSha256.trim().lowercase()
-            if (expectedReleaseCert.isNotEmpty() && archive.signingCertSha256.none { it == expectedReleaseCert }) {
+            if (SHA256_HEX_REGEX.matches(expectedReleaseCert) && archive.signingCertSha256.none { it == expectedReleaseCert }) {
                 throw SecurityException("Update package signing certificate does not match release metadata")
             }
 
@@ -139,6 +139,8 @@ class UpdateVerifier(
     }
 
     companion object {
+        private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
+
         fun computeSha256(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
             FileInputStream(file).use { input ->

@@ -86,6 +86,9 @@ class LiveUpdateManager(
     private var pendingInstallAfterPermission = false
 
     @Volatile
+    private var lastInstallApkFile: File? = null
+
+    @Volatile
     private var activeCheckJob: Job? = null
 
     @Volatile
@@ -394,6 +397,7 @@ class LiveUpdateManager(
         }
 
         pendingInstallAfterPermission = false
+        lastInstallApkFile = apkFile
         _state.update {
             it.copy(
                 phase = UpdatePhase.Installing,
@@ -404,7 +408,17 @@ class LiveUpdateManager(
 
         installer.install(apkFile, release).onFailure { error ->
             AppLog.app.error { "installer start failed: ${error.javaClass.simpleName}: ${error.message}" }
-            failUpdate(UpdateInstaller.FRIENDLY_INSTALL_ERROR)
+            if (installer.openSystemInstallerFallback(apkFile)) {
+                _state.update {
+                    it.copy(
+                        phase = UpdatePhase.ReadyToInstall,
+                        isDialogVisible = false,
+                        errorMessage = null,
+                    )
+                }
+            } else {
+                failUpdate(UpdateInstaller.FRIENDLY_INSTALL_ERROR)
+            }
         }
     }
 
@@ -494,9 +508,34 @@ class LiveUpdateManager(
                     )
                 }
             }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                _state.update {
+                    it.copy(
+                        phase = if (it.downloadedApkPath != null) UpdatePhase.ReadyToInstall else UpdatePhase.Available,
+                        isDialogVisible = true,
+                        errorMessage = null,
+                        progress = null,
+                    )
+                }
+            }
             else -> {
-                val message = UpdateInstaller.describeFailure(status, statusMessage)
-                failUpdate(message)
+                val apkFallback = lastInstallApkFile?.takeIf { it.exists() }
+                val shouldTrySystemInstaller = status == PackageInstaller.STATUS_FAILURE ||
+                    status == PackageInstaller.STATUS_FAILURE_BLOCKED ||
+                    status == PackageInstaller.STATUS_FAILURE_INVALID
+                if (shouldTrySystemInstaller && apkFallback != null && installer.openSystemInstallerFallback(apkFallback)) {
+                    _state.update {
+                        it.copy(
+                            phase = UpdatePhase.ReadyToInstall,
+                            isDialogVisible = false,
+                            errorMessage = null,
+                            progress = null,
+                        )
+                    }
+                } else {
+                    val message = UpdateInstaller.describeFailure(status, statusMessage)
+                    failUpdate(message)
+                }
             }
         }
     }

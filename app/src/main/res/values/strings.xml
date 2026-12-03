@@ -18,7 +18,7 @@
     <string name="app_connection_scan_pairing_code">Scan Pairing Code</string>
 
     <!-- Setup steps -->
-    <string name="app_setup_instructions">On your computer, open Redcode and go to Settings → Pairing, or run opencode pair --remote in a terminal. Then scan the code with this %1$s.</string>
+    <string name="app_setup_instructions">On your computer, open Redcode and go to Settings → Pairing, or run redcode pair --remote in a terminal. Then scan the code with this %1$s.</string>
     <string name="app_setup_install_title">Don’t have Redcode yet?</string>
     <string name="app_setup_other_ways_to_install">Other ways to install</string>
     <string name="app_setup_terminal_title">Or run this in a terminal</string>

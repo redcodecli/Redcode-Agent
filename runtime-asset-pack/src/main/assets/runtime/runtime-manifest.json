@@ -1,6 +1,6 @@
 {
-  "runtimeVersion": "2026.12.03-ubuntu24.04.5-redcode-v2.4.12",
-  "opencodeVersion": "v2.4.12",
-  "rootfsSha256": "4441acf44557897af0e7212295d2751199cebd1623b91c21f8a43f62cd4a71ae",
-  "rootfsSizeBytes": 235347583
+  "runtimeVersion": "2026.12.03-ubuntu24.04.5-redcode-v2.4.13",
+  "opencodeVersion": "v2.4.13",
+  "rootfsSha256": "5738b8dea150fbad2645cc1717029ab562d1664ef24d911e78492f72d41d97f3",
+  "rootfsSizeBytes": 282136990
 }

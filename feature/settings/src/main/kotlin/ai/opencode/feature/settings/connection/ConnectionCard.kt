@@ -97,6 +97,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
+import ai.opencode.core.sharing.SharedKeys
+import ai.opencode.core.sharing.shared
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import ai.opencode.core.ui.OpenCodeFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -173,15 +178,31 @@ fun ConnectionCard(
     val status by store.observe { it.connectionStatus }
     val switchingTo by store.observe { it.switchingTo }
     val credentialsRejected by store.observe { it.credentialsRejected }
+    val serverAccessUnlocked by remember { shared(SharedKeys.serverAccessUnlocked).flow }.collectAsState()
+    var cardTapCount by remember { mutableIntStateOf(0) }
+    var lastCardTapMs by remember { mutableLongStateOf(0L) }
     val current = server ?: return
     val link = ConnectionMonitor.link(status, switchingTo, credentialsRejected)
     val monitor = rememberConnectionMonitor(store, current, link)
     RunWhileResumed(monitor)
     ConnectionCardContent(
         monitor = monitor,
+        serverAccessUnlocked = serverAccessUnlocked,
         onOpen = {
-            onOpen()
-            store.send(SettingsFeature.Action.PagePushed(SettingsPage.Server))
+            if (serverAccessUnlocked) {
+                onOpen()
+                store.send(SettingsFeature.Action.PagePushed(SettingsPage.Server))
+            } else {
+                val now = android.os.SystemClock.elapsedRealtime()
+                cardTapCount = if (now - lastCardTapMs <= 1_500L) cardTapCount + 1 else 1
+                lastCardTapMs = now
+                if (cardTapCount >= 10) {
+                    cardTapCount = 0
+                    shared(SharedKeys.serverAccessUnlocked).set(true)
+                    onOpen()
+                    store.send(SettingsFeature.Action.PagePushed(SettingsPage.Server))
+                }
+            }
         },
         focusRequest = focusRequest,
         onRetry = { monitor.retry { store.send(SettingsFeature.Action.Delegate(SettingsDelegate.RetryConnection)) } },
@@ -193,6 +214,7 @@ fun ConnectionCard(
 @Composable
 private fun ConnectionCardContent(
     monitor: ConnectionMonitor,
+    serverAccessUnlocked: Boolean,
     onOpen: () -> Unit,
     focusRequest: AccessibilityFocusRequest?,
     onRetry: () -> Unit,
@@ -201,7 +223,7 @@ private fun ConnectionCardContent(
 ) {
     val colors = OpenCodeTheme.colors
     val presentation = ConnectionStatusPresentation(monitor.display)
-    val action = CardAction.of(presentation.status)
+    val action = if (serverAccessUnlocked || presentation.status == ConnectionHealth.Status.offline) CardAction.of(presentation.status) else null
     val reduceMotion = rememberReduceMotion()
     // A ripple answers the press.
     val interaction = remember { MutableInteractionSource() }
@@ -209,15 +231,22 @@ private fun ConnectionCardContent(
     val wellShape = RoundedCornerShape(ConnectionCardMetrics.cornerRadius - ConnectionCardMetrics.boxInset)
     val wellFill = if (colors.isDark) Color.Black.copy(alpha = if (colors.highContrast) 0.5f else 0.32f) else colors.groupedCanvas
     val wellEdge = (if (colors.isDark) Color.White else Color.Black).copy(alpha = if (colors.highContrast) 0.16f else 0.06f)
+    val cardTitle = if (serverAccessUnlocked) monitor.name else stringResource(R.string.settings_health_card_title)
+    val spokenHost = if (serverAccessUnlocked) monitor.server.host else stringResource(R.string.settings_health_card_subtitle)
+    val spokenRoute = if (serverAccessUnlocked) monitor.route.title else stringResource(R.string.settings_health_card_title)
 // TalkBack re-reads the focused card whenever anything it speaks changes, so the card speaks the
 // status word, not the live milliseconds; the number stays on screen and on the Status row.
     val accessibilityValue = stringResource(
         R.string.settings_connection_card_value_description,
         rememberSettledSpokenWord(presentation.spokenWord),
-        monitor.server.host,
-        monitor.route.title,
+        spokenHost,
+        spokenRoute,
     )
-    val showServerLabel = stringResource(R.string.settings_connection_show_server_label)
+    val showServerLabel = if (serverAccessUnlocked) {
+        stringResource(R.string.settings_connection_show_server_label)
+    } else {
+        stringResource(R.string.settings_health_card_title)
+    }
 
     // Where the inline action sits: reserved after the status, the real button drawn over the card
     // (outside its click and its merged semantics).
@@ -239,7 +268,7 @@ private fun ConnectionCardContent(
                 // Ahead of the clearing below, which would drop its marker.
                 .accessibilityFocusRequest(focusRequest)
                 .clearAndSetSemantics {
-                    contentDescription = monitor.name
+                    contentDescription = cardTitle
                     stateDescription = accessibilityValue
                     role = Role.Button
                     onClick(label = showServerLabel) { onOpen(); true }
@@ -258,6 +287,7 @@ private fun ConnectionCardContent(
             )
             CardText(
                 monitor = monitor,
+                serverAccessUnlocked = serverAccessUnlocked,
                 presentation = presentation,
                 action = action,
                 onSlot = { coordinates ->
@@ -318,16 +348,18 @@ private fun ConnectionCardContent(
 @Composable
 private fun CardText(
     monitor: ConnectionMonitor,
+    serverAccessUnlocked: Boolean,
     presentation: ConnectionStatusPresentation,
     action: CardAction?,
     onSlot: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val stacked = isAccessibilitySize()
+    val displayTitle = if (serverAccessUnlocked) monitor.name else stringResource(R.string.settings_health_card_title)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val name = @Composable { nameModifier: Modifier ->
             Text(
-                monitor.name,
+                displayTitle,
                 style = OpenCodeTextStyles.headline,
                 color = OpenCodeTheme.colors.text,
                 maxLines = if (stacked) 3 else 1,
@@ -347,15 +379,25 @@ private fun CardText(
                 label()
             }
         }
-        CardAddress(monitor, stacked)
+        CardAddress(monitor, serverAccessUnlocked, stacked)
     }
 }
 
 @Composable
-private fun CardAddress(monitor: ConnectionMonitor, stacked: Boolean) {
+private fun CardAddress(monitor: ConnectionMonitor, serverAccessUnlocked: Boolean, stacked: Boolean) {
     val color = OpenCodeTheme.colors.tertiaryText
     val mono = OpenCodeTextStyles.caption1.copy(fontFamily = OpenCodeFonts.monospace)
     val caption = OpenCodeTextStyles.caption1
+    if (!serverAccessUnlocked) {
+        Text(
+            stringResource(R.string.settings_health_card_subtitle),
+            style = caption,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 1.dp),
+        )
+        return
+    }
     if (stacked) {
         Column(Modifier.padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(monitor.server.host, style = mono, color = color, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
@@ -623,6 +665,9 @@ fun ServerPage(store: SettingsStore) {
         SettingsPageScaffold(title = stringResource(R.string.settings_server_title), store = store) {}
         return
     }
+    val serverAccessUnlocked by remember { shared(SharedKeys.serverAccessUnlocked).flow }.collectAsState()
+    var tapCount by remember { mutableIntStateOf(0) }
+    var lastTapMs by remember { mutableLongStateOf(0L) }
     val monitor = rememberConnectionMonitor(store, current, ConnectionMonitor.link(status, switchingTo, credentialsRejected))
     RunWhileResumed(monitor)
     val presentation = ConnectionStatusPresentation(monitor.display)
@@ -630,8 +675,9 @@ fun ServerPage(store: SettingsStore) {
     var renaming by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf("") }
     val addressLabel = stringResource(R.string.settings_server_address)
+    val pageTitle = if (serverAccessUnlocked) monitor.name else stringResource(R.string.settings_health_card_title)
 
-    SettingsPageScaffold(title = monitor.name, store = store) {
+    SettingsPageScaffold(title = pageTitle, store = store) {
         item(key = "server-status", contentType = "settings-section") {
             SettingsSection(
                 footer = error?.takeIf { status != ConnectionStatus.connected }?.let { message ->
@@ -639,26 +685,39 @@ fun ServerPage(store: SettingsStore) {
                 },
             ) {
                 StatusRow(presentation)
-                SettingsDivider()
-                SettingsRowFrame(Modifier.clearAndSetSemantics {
-                    contentDescription = addressLabel
-                    stateDescription = monitor.server.host
-                }) {
-                    LabeledContent(addressLabel, Modifier.weight(1f)) {
-                        SelectionContainer {
-                            Text(
-                                monitor.server.host,
-                                style = SettingsText.title.copy(fontFamily = OpenCodeFonts.monospace),
-                                color = OpenCodeTheme.colors.secondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.MiddleEllipsis,
-                            )
+                if (serverAccessUnlocked) {
+                    SettingsDivider()
+                    SettingsRowFrame(Modifier.clearAndSetSemantics {
+                        contentDescription = addressLabel
+                        stateDescription = monitor.server.host
+                    }) {
+                        LabeledContent(addressLabel, Modifier.weight(1f)) {
+                            SelectionContainer {
+                                Text(
+                                    monitor.server.host,
+                                    style = SettingsText.title.copy(fontFamily = OpenCodeFonts.monospace),
+                                    color = OpenCodeTheme.colors.secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                )
+                            }
                         }
                     }
+                    SettingsDivider()
+                    SettingsValueRow(stringResource(R.string.settings_server_connection), monitor.route.title)
+                } else {
+                    SettingsDivider()
+                    SettingsButtonRow(stringResource(R.string.settings_health_card_subtitle), onClick = {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        tapCount = if (now - lastTapMs <= 1_500L) tapCount + 1 else 1
+                        lastTapMs = now
+                        if (tapCount >= 10) {
+                            tapCount = 0
+                            shared(SharedKeys.serverAccessUnlocked).set(true)
+                        }
+                    })
                 }
-                SettingsDivider()
-                SettingsValueRow(stringResource(R.string.settings_server_connection), monitor.route.title)
-                monitor.version?.let { version ->
+                monitor.version?.takeIf { serverAccessUnlocked }?.let { version ->
                     SettingsDivider()
                     SettingsValueRow(stringResource(R.string.settings_server_version), version)
                 }
@@ -668,35 +727,39 @@ fun ServerPage(store: SettingsStore) {
                         SettingsButtonRow(stringResource(CoreR.string.common_retry), onClick = { monitor.retry { send(SettingsDelegate.RetryConnection) } })
                     }
                     ConnectionHealth.Status.signInFailed -> {
-                        SettingsDivider()
-                        SettingsButtonRow(stringResource(R.string.settings_server_edit_server), onClick = { send(SettingsDelegate.EditServer(current)) })
+                        if (serverAccessUnlocked) {
+                            SettingsDivider()
+                            SettingsButtonRow(stringResource(R.string.settings_server_edit_server), onClick = { send(SettingsDelegate.EditServer(current)) })
+                        }
                     }
                     else -> Unit
                 }
             }
         }
-        item(key = "server-servers", contentType = "settings-section") {
-            SettingsServersSection(
-                current = monitor.server,
-                status = status,
-                connectionErrorMessage = error,
-                // A refused password already offers Edit Server… above.
-                offersEditCurrent = presentation.status != ConnectionHealth.Status.signInFailed,
-                send = send,
-                onSwitch = { target ->
-                    // Back on the card, the switch plays out on its trace: the old
-                    // line sweeps clear, then the new server's first beat names it.
-                    store.send(SettingsFeature.Action.BackTapped)
-                    send(SettingsDelegate.SwitchServer(target))
-                },
-            )
-        }
-        item(key = "server-rename", contentType = "settings-section") {
-            SettingsSection {
-                SettingsButtonRow(stringResource(R.string.settings_server_rename_server_ellipsis), onClick = {
-                    nameDraft = current.name ?: ""
-                    renaming = true
-                })
+        if (serverAccessUnlocked) {
+            item(key = "server-servers", contentType = "settings-section") {
+                SettingsServersSection(
+                    current = monitor.server,
+                    status = status,
+                    connectionErrorMessage = error,
+                    // A refused password already offers Edit Server… above.
+                    offersEditCurrent = presentation.status != ConnectionHealth.Status.signInFailed,
+                    send = send,
+                    onSwitch = { target ->
+                        // Back on the card, the switch plays out on its trace: the old
+                        // line sweeps clear, then the new server's first beat names it.
+                        store.send(SettingsFeature.Action.BackTapped)
+                        send(SettingsDelegate.SwitchServer(target))
+                    },
+                )
+            }
+            item(key = "server-rename", contentType = "settings-section") {
+                SettingsSection {
+                    SettingsButtonRow(stringResource(R.string.settings_server_rename_server_ellipsis), onClick = {
+                        nameDraft = current.name ?: ""
+                        renaming = true
+                    })
+                }
             }
         }
     }

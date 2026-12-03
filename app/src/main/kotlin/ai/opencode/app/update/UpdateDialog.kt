@@ -151,21 +151,8 @@ fun UpdateDialogHost(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Surface(
-                            shape = OpenCodeShape.capsule,
-                            color = if (isMandatory) colors.destructive.copy(alpha = 0.14f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (isMandatory) R.string.update_dialog_badge_mandatory else R.string.update_dialog_badge_optional,
-                                ),
-                                style = OpenCodeTextStyles.caption1.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isMandatory) colors.destructive else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
                         Text(
                             text = stringResource(
                                 if (isMandatory) R.string.update_dialog_title_mandatory else R.string.update_dialog_title,
@@ -195,12 +182,14 @@ fun UpdateDialogHost(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            val currentLabel = state.currentVersionName.substringBefore('-').ifBlank { "?" }
+                            val remoteLabel = release.versionName.substringBefore('-').ifBlank { release.versionName }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "${stringResource(R.string.update_dialog_current_version_label)} ${state.currentVersionName.ifBlank { "?" }}",
+                                    text = "${stringResource(R.string.update_dialog_current_version_label)} $currentLabel",
                                     style = OpenCodeTextStyles.caption1.copy(fontFamily = OpenCodeFonts.monospace),
                                     color = colors.secondaryText,
                                     maxLines = 1,
@@ -213,7 +202,7 @@ fun UpdateDialogHost(
                                     tint = colors.secondaryText,
                                 )
                                 Text(
-                                    text = release.versionName,
+                                    text = remoteLabel,
                                     style = OpenCodeTextStyles.caption1.copy(
                                         fontFamily = OpenCodeFonts.monospace,
                                         fontWeight = FontWeight.SemiBold,
@@ -295,12 +284,6 @@ fun UpdateDialogHost(
                         animatedProgress = animatedProgress,
                     )
                 }
-
-                Text(
-                    text = stringResource(R.string.update_dialog_data_safe_note),
-                    style = OpenCodeTextStyles.caption1,
-                    color = colors.secondaryText,
-                )
 
                 // Action Buttons
                 UpdateDialogActions(

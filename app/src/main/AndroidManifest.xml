@@ -97,6 +97,16 @@
             android:name=".update.UpdateInstallResultReceiver"
             android:exported="false" />
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- WorkManager starts on demand with OpenCodeApplication's configuration. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

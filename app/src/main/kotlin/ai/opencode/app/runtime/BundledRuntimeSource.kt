@@ -76,7 +76,7 @@ class BundledRuntimeSource(
             val stream = runCatching { context.assets.open(path) }.getOrNull() ?: continue
             return OpenedRuntimeArchive(
                 stream = stream,
-                totalBytes = if (length > 0L) length else 235_347_583L,
+                totalBytes = if (length > 0L) length else 282_136_990L,
                 sourceLabel = "assets",
             )
         }
@@ -94,8 +94,8 @@ class BundledRuntimeSource(
         const val ASSET_PACK_NAME = "runtime_asset_pack"
         const val BUNDLED_ROOTFS_ASSET_PATH = "runtime/ubuntu-rootfs.tgz"
         const val BUNDLED_MANIFEST_ASSET_PATH = "runtime/runtime-manifest.json"
-        const val BUNDLED_RUNTIME_VERSION = "2026.12.03-ubuntu24.04.5-redcode-v2.4.12"
-        const val PINNED_OPENCODE_VERSION = "v2.4.12"
+        const val BUNDLED_RUNTIME_VERSION = "2026.12.03-ubuntu24.04.5-redcode-v2.4.13"
+        const val PINNED_OPENCODE_VERSION = "v2.4.13"
         const val PINNED_REDCODE_VERSION = PINNED_OPENCODE_VERSION
     }
 }

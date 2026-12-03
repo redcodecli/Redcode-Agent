@@ -111,6 +111,12 @@ object SharedKeys {
 
     /** Recently picked models (`model.id`), most recent first. */
     val recentModelIDs = SharedKey.fileStorage<List<String>>(FileDirectory.Documents, "recent-models.json", emptyList())
+
+    /** In-memory 10-tap unlock for Developer settings (hidden by default on launch). */
+    val developerUnlocked = SharedKey.inMemory("developer-settings-unlocked", false)
+
+    /** In-memory 10-tap unlock for Server address/loopback & Add Server options (hidden as Redcode Health by default). */
+    val serverAccessUnlocked = SharedKey.inMemory("server-access-unlocked", false)
 }
 
 /** ISO-8601 instants, for keys that store dates. */

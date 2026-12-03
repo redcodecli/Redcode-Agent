@@ -37,7 +37,11 @@ import ai.opencode.feature.settings.whatsnew.WhatsNewListPage
 import ai.opencode.feature.settings.whatsnew.WhatsNewSmallerListPage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -49,7 +53,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -288,7 +294,10 @@ fun SettingsPageScaffold(
 private fun SettingsRootPage(store: SettingsStore) {
     val voiceModeEnabled by remember { shared(SharedKeys.voiceModeEnabled).flow }.collectAsState()
     val developerMode by remember { shared(SharedKeys.developerMode).flow }.collectAsState()
+    val developerUnlocked by remember { shared(SharedKeys.developerUnlocked).flow }.collectAsState()
     val hideModels by remember { shared(ExperimentalFeature.hideModels.key).flow }.collectAsState()
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var lastVersionTapMs by remember { mutableLongStateOf(0L) }
     val notificationPermission by store.observe { it.notifications.permission }
     val unifiedUpdater = remember { dependency(UnifiedUpdateClient) }
     val updateState by unifiedUpdater.state.collectAsState()
@@ -312,37 +321,47 @@ private fun SettingsRootPage(store: SettingsStore) {
                     focusRequest = returnFocus.request(SettingsPage.Server),
                 )
             }
-            settingsSection(key = "redcode-config") {
-                SettingsRow(
-                    stringResource(R.string.settings_mcps_title),
-                    "point.3.connected.trianglepath.dotted",
-                    SettingsTint.Green,
-                    modifier = returnFocus.on(SettingsPage.Mcps),
-                ) { push(SettingsPage.Mcps) }
-                SettingsDivider(inset = true)
-                SettingsRow(
-                    stringResource(R.string.settings_agents_title),
-                    "person.2",
-                    SettingsTint.Purple,
-                    modifier = returnFocus.on(SettingsPage.Agents),
-                ) { push(SettingsPage.Agents) }
-                SettingsDivider(inset = true)
-                SettingsRow(
-                    stringResource(R.string.settings_providers_title),
-                    "key.fill",
-                    SettingsTint.Blue,
-                    modifier = returnFocus.on(SettingsPage.Providers),
-                ) { push(SettingsPage.Providers) }
-                SettingsDivider(inset = true)
-                SettingsRow(
-                    stringResource(R.string.settings_skills_title),
-                    "square.stack",
-                    SettingsTint.Orange,
-                    modifier = returnFocus.on(SettingsPage.Skills),
-                ) { push(SettingsPage.Skills) }
-            }
-            // Preferences: Appearance, Language, Sessions, Models, Voice and Notifications.
-            settingsSection(key = "preferences") {
+            settingsSection(
+                key = "settings-main",
+                footer = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val feedback = updateState.errorMessage ?: updateState.statusMessage
+                        if (!feedback.isNullOrBlank()) {
+                            Text(
+                                text = feedback,
+                                style = OpenCodeTextStyles.footnote,
+                                color = if (updateState.errorMessage != null) OpenCodeTheme.colors.destructive else OpenCodeTheme.colors.secondaryText,
+                            )
+                        }
+                        val versionInteraction = remember { MutableInteractionSource() }
+                        Text(
+                            AppVersion.current.displayLabel,
+                            style = OpenCodeTextStyles.footnote.copy(fontFeatureSettings = "tnum"),
+                            color = OpenCodeTheme.colors.secondaryText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = versionInteraction,
+                                    indication = null,
+                                ) {
+                                    if (!developerUnlocked) {
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        versionTapCount = if (now - lastVersionTapMs <= 1_500L) versionTapCount + 1 else 1
+                                        lastVersionTapMs = now
+                                        if (versionTapCount >= 10) {
+                                            versionTapCount = 0
+                                            shared(SharedKeys.developerUnlocked).set(true)
+                                        }
+                                    }
+                                },
+                        )
+                    }
+                },
+            ) {
                 SettingsRow(stringResource(R.string.settings_appearance_title), "paintpalette.fill", SettingsTint.Purple, modifier = returnFocus.on(SettingsPage.Appearance)) {
                     push(SettingsPage.Appearance)
                 }
@@ -351,14 +370,34 @@ private fun SettingsRootPage(store: SettingsStore) {
                     push(SettingsPage.Language)
                 }
                 SettingsDivider(inset = true)
-                SettingsRow(stringResource(R.string.settings_sessions_title), "bubble.left.fill", SettingsTint.Blue, modifier = returnFocus.on(SettingsPage.Sessions)) { push(SettingsPage.Sessions) }
+                SettingsRow(stringResource(R.string.settings_sessions_title), "bubble.left.fill", SettingsTint.Blue, modifier = returnFocus.on(SettingsPage.Sessions)) {
+                    push(SettingsPage.Sessions)
+                }
                 if (ExperimentalFeature.hideModels.isActive(hideModels)) {
                     SettingsDivider(inset = true)
-                    SettingsRow(stringResource(R.string.settings_models_title), "cpu", SettingsTint.Teal, modifier = returnFocus.on(SettingsPage.Models)) { push(SettingsPage.Models) }
+                    SettingsRow(stringResource(R.string.settings_models_title), "cpu", SettingsTint.Teal, modifier = returnFocus.on(SettingsPage.Models)) {
+                        push(SettingsPage.Models)
+                    }
                 }
                 SettingsDivider(inset = true)
                 SettingsRow(stringResource(R.string.settings_voice_title), "waveform", SettingsTint.Indigo, modifier = returnFocus.on(SettingsPage.Voice), badge = if (voiceModeEnabled) stringResource(R.string.settings_value_on) else null) {
                     push(SettingsPage.Voice)
+                }
+                SettingsDivider(inset = true)
+                SettingsRow(stringResource(R.string.settings_mcps_title), "point.3.connected.trianglepath.dotted", SettingsTint.Green, modifier = returnFocus.on(SettingsPage.Mcps)) {
+                    push(SettingsPage.Mcps)
+                }
+                SettingsDivider(inset = true)
+                SettingsRow(stringResource(R.string.settings_agents_title), "person.2", SettingsTint.Purple, modifier = returnFocus.on(SettingsPage.Agents)) {
+                    push(SettingsPage.Agents)
+                }
+                SettingsDivider(inset = true)
+                SettingsRow(stringResource(R.string.settings_providers_title), "key.fill", SettingsTint.Blue, modifier = returnFocus.on(SettingsPage.Providers)) {
+                    push(SettingsPage.Providers)
+                }
+                SettingsDivider(inset = true)
+                SettingsRow(stringResource(R.string.settings_skills_title), "square.stack", SettingsTint.Orange, modifier = returnFocus.on(SettingsPage.Skills)) {
+                    push(SettingsPage.Skills)
                 }
                 if (notificationPermission != null) {
                     SettingsDivider(inset = true)
@@ -366,21 +405,16 @@ private fun SettingsRootPage(store: SettingsStore) {
                         push(SettingsPage.Notifications)
                     }
                 }
-            }
-            settingsSection(
-                key = "updates",
-                footer = {
-                    val feedback = updateState.errorMessage ?: updateState.statusMessage
-                    if (!feedback.isNullOrBlank()) {
-                        Text(
-                            text = feedback,
-                            style = OpenCodeTextStyles.footnote,
-                            color = if (updateState.errorMessage != null) OpenCodeTheme.colors.destructive else OpenCodeTheme.colors.secondaryText,
-                        )
-                    }
-                },
-            ) {
-                val cliTag = updateState.cliInstalledVersion.ifBlank { "bundled" }
+                SettingsDivider(inset = true)
+                ExperimentalSettingsRow(returnFocus.on(SettingsPage.Experimental())) {
+                    push(SettingsPage.Experimental())
+                }
+                SettingsDivider(inset = true)
+                val updateBadge = when {
+                    updateState.isChecking || updateState.isUpdatingCli -> "…"
+                    updateState.appUpdateAvailable || updateState.cliUpdateAvailable -> stringResource(R.string.settings_updates_badge_available)
+                    else -> null
+                }
                 SettingsRow(
                     title = if (updateState.isChecking || updateState.isUpdatingCli) {
                         stringResource(R.string.settings_updates_checking)
@@ -389,34 +423,23 @@ private fun SettingsRootPage(store: SettingsStore) {
                     },
                     symbol = "arrow.down.circle.fill",
                     tint = SettingsTint.Green,
-                    badge = if (updateState.isChecking || updateState.isUpdatingCli) "…" else cliTag,
+                    badge = updateBadge,
                 ) {
                     if (!updateState.isChecking && !updateState.isUpdatingCli) {
                         updateScope.launch { unifiedUpdater.checkAndUpdateAll() }
                     }
                 }
-            }
-            settingsSection(key = "whats-new") {
-                SettingsRow(stringResource(R.string.settings_whats_new_title), "sparkles", SettingsTint.Orange, modifier = returnFocus.on(SettingsPage.WhatsNew)) { push(SettingsPage.WhatsNew) }
-            }
-            settingsSection(
-                key = "experimental",
-                footer = {
-                    SelectionContainer(Modifier.fillMaxWidth()) {
-                        Text(
-                            AppVersion.current.displayLabel,
-                            style = OpenCodeTextStyles.footnote.copy(fontFeatureSettings = "tnum"),
-                            color = OpenCodeTheme.colors.secondaryText,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                if (developerUnlocked) {
+                    SettingsDivider(inset = true)
+                    SettingsRow(
+                        stringResource(R.string.settings_developer_title),
+                        "hammer.fill",
+                        SettingsTint.Teal,
+                        modifier = returnFocus.on(SettingsPage.Developer),
+                        badge = if (developerMode) stringResource(R.string.settings_value_on) else null,
+                    ) {
+                        push(SettingsPage.Developer)
                     }
-                },
-            ) {
-                ExperimentalSettingsRow(returnFocus.on(SettingsPage.Experimental())) { push(SettingsPage.Experimental()) }
-                SettingsDivider(inset = true)
-                SettingsRow(stringResource(R.string.settings_developer_title), "hammer.fill", SettingsTint.Teal, modifier = returnFocus.on(SettingsPage.Developer), badge = if (developerMode) stringResource(R.string.settings_value_on) else null) {
-                    push(SettingsPage.Developer)
                 }
             }
         }

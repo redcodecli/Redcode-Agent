@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,6 +23,7 @@ interface UpdateInstallPlatform {
     fun openInstallPermissionSettings(): Boolean
     suspend fun installApk(apkFile: File, release: UpdateReleaseMetadata): Result<Unit>
     fun launchUserConfirmation(confirmIntent: Intent)
+    fun openApkInSystemInstaller(apkFile: File): Boolean = false
 }
 
 class AndroidUpdateInstallPlatform(
@@ -68,7 +71,6 @@ class AndroidUpdateInstallPlatform(
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
                 setSize(apkFile.length())
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
 
             val sessionId = installer.createSession(params)
@@ -125,6 +127,23 @@ class AndroidUpdateInstallPlatform(
         }
     }
 
+    override fun openApkInSystemInstaller(apkFile: File): Boolean {
+        val context = contextProvider()
+        val activity = ActiveScene.activity(null)
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (activity == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            (activity ?: context).startActivity(intent)
+            true
+        }.onFailure { error ->
+            AppLog.app.error { "system APK installer fallback failed: ${error.javaClass.simpleName}: ${error.message}" }
+        }.getOrDefault(false)
+    }
+
     companion object {
         const val ACTION_INSTALL_RESULT = "ai.opencode.app.update.INSTALL_RESULT"
         const val EXTRA_VERSION_CODE = "ai.opencode.app.update.VERSION_CODE"
@@ -142,6 +161,8 @@ class UpdateInstaller(
         platform.installApk(apkFile, release)
 
     fun launchConfirmation(intent: Intent) = platform.launchUserConfirmation(intent)
+
+    fun openSystemInstallerFallback(apkFile: File): Boolean = platform.openApkInSystemInstaller(apkFile)
 
     companion object {
         const val FRIENDLY_INSTALL_ERROR = "Update could not be installed. Please try again."
@@ -177,7 +198,7 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
         AppLog.app.notice {
             "PackageInstaller callback status=${UpdateInstaller.statusName(status)} versionCode=$versionCode msg=${statusMessage.orEmpty()}"
         }
-        val confirmIntent = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        val confirmIntent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
         runCatching {
             dependency(UpdateClient).handleInstallStatus(status, statusMessage, confirmIntent)
         }.onFailure { error ->

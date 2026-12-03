@@ -582,6 +582,15 @@ class AppUpdateTests {
         )
         assertTrue(corruptFail.isFailure)
         assertFalse(corruptFile.exists())
+
+        // 5. Malformed non-hex release signingCertSha256 still passes when installed cert & checksum match.
+        val validFileWithMalformedMeta = File(dir, "ok-fallback.apk").apply { writeBytes(validApkBytes) }
+        val nonHexOutcome = verifierOkInspector.verify(
+            validFileWithMalformedMeta,
+            release.copy(signingCertSha256 = "certificate sha-256 digest"),
+            installed,
+        )
+        assertTrue(nonHexOutcome.isSuccess)
     }
 
     @Test
@@ -631,9 +640,11 @@ class AppUpdateTests {
 
     private class FakeInstallPlatform(
         var canInstall: Boolean = true,
+        var fallbackSuccess: Boolean = false,
     ) : UpdateInstallPlatform {
         var settingsOpens = 0
         var installCalls = 0
+        var fallbackCalls = 0
         var lastInstalledFile: File? = null
 
         override fun canRequestPackageInstalls(): Boolean = canInstall
@@ -650,5 +661,10 @@ class AppUpdateTests {
         }
 
         override fun launchUserConfirmation(confirmIntent: Intent) {}
+
+        override fun openApkInSystemInstaller(apkFile: File): Boolean {
+            fallbackCalls++
+            return fallbackSuccess
+        }
     }
 }

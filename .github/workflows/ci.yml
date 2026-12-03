@@ -132,16 +132,18 @@ jobs:
           size_bytes=$(stat -c %s "$apk_out")
           sdk_root="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           apksigner_bin=$(ls -1 "${sdk_root}"/build-tools/*/apksigner | sort -V | tail -n 1)
-          cert_sha256=$("$apksigner_bin" verify --print-certs "$apk_out" | awk -F': ' '/SHA-256 digest:/ {print $2; exit}')
-          python3 - "$GH_REPO" "$OC_VERSION_SUFFIX" "$OC_VERSION_CODE" "$(cat "${apk_out}.sha256")" "$cert_sha256" "$size_bytes" << 'PY'
+          cert_sha256=$("$apksigner_bin" verify --print-certs "$apk_out" | awk -F':' '/SHA-256 digest:/ {gsub(/[^0-9a-fA-F]/, "", $NF); print tolower($NF); exit}')
+          test "${#cert_sha256}" -eq 64
+          notes_text=$(cat RELEASE_NOTES.md 2>/dev/null || echo "• Performance improvements and stability fixes")
+          python3 - "$GH_REPO" "$OC_VERSION_SUFFIX" "$OC_VERSION_CODE" "$(cat "${apk_out}.sha256")" "$cert_sha256" "$size_bytes" "$notes_text" << 'PY'
           import datetime, json, sys
-          repo, short_sha, code, sha256, cert_sha256, size_bytes = sys.argv[1:]
+          repo, short_sha, code, sha256, cert_sha256, size_bytes, notes_text = sys.argv[1:]
           payload = {
               "versionName": f"0.2.1-{short_sha}",
               "versionCode": int(code),
               "tagName": "release-latest",
-              "title": f"Redcode 0.2.1 ({short_sha})",
-              "releaseNotes": f"Signed Release APK (bundled Ubuntu 24.04.5 + Redcode v2.4.12, build {code}).",
+              "title": "Redcode 0.2.1",
+              "releaseNotes": notes_text.strip(),
               "apkUrl": f"https://github.com/{repo}/releases/download/release-latest/redcode-android-release.apk",
               "assetSizeBytes": int(size_bytes),
               "sha256": sha256.strip().lower(),
@@ -195,8 +197,9 @@ jobs:
           sha256sum "$apk" | awk '{print $1}' > redcode-android.apk.sha256
           size_bytes=$(stat -c %s "$apk")
           sdk_root="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          cert_sha256=$("${sdk_root}/build-tools/37.0.0/apksigner" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest:/ {print $2; exit}')
-          notes=$(git log -1 --pretty=%B | sed '/^[[:space:]]*$/d')
+          cert_sha256=$("${sdk_root}/build-tools/37.0.0/apksigner" verify --print-certs "$apk" | awk -F':' '/SHA-256 digest:/ {gsub(/[^0-9a-fA-F]/, "", $NF); print tolower($NF); exit}')
+          test "${#cert_sha256}" -eq 64
+          notes=$(cat RELEASE_NOTES.md 2>/dev/null || git log -1 --pretty=%B | sed '/^[[:space:]]*$/d')
           python3 - "$GH_REPO" "$OC_VERSION_SUFFIX" "$OC_VERSION_CODE" "$(cat redcode-android.apk.sha256)" "$cert_sha256" "$size_bytes" "$notes" << 'PY'
           import datetime, json, sys
           repo, short_sha, code, sha256, cert_sha256, size_bytes, notes = sys.argv[1:]
@@ -314,8 +317,8 @@ jobs:
             assets+=("redcode-android-release.aab")
           fi
           CODE=$(( GITHUB_RUN_NUMBER + 60 ))
-          title="Redcode 0.2.1 (${SHORT})"
-          notes="Signed Release APK (bundled Ubuntu 24.04.5 + Redcode v2.4.11, code ${CODE}) from ${GITHUB_REF_NAME} at ${GITHUB_SHA}."
+          title="Redcode 0.2.1"
+          notes="Redcode Android release."
           if gh release view release-latest > /dev/null 2>&1; then
             gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/release-latest" -f sha="${GITHUB_SHA}" -F force=true > /dev/null
             gh release edit release-latest --title "$title" --notes "$notes" --prerelease=false --latest

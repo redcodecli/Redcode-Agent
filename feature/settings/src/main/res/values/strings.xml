@@ -213,6 +213,9 @@
 
 
     <!-- Pairing scanner -->
+    <string name="settings_health_card_title" translatable="false">Redcode Health</string>
+    <string name="settings_health_card_subtitle" translatable="false">On-device runtime</string>
+    <string name="settings_updates_badge_available" translatable="false">Update</string>
     <string name="settings_pairing_paste">Paste</string>
     <string name="settings_pairing_no_camera_title">No Camera Available</string>
     <string name="settings_pairing_no_camera_message">Copy the link that `redcode pair` prints on your computer, then paste it here.</string>

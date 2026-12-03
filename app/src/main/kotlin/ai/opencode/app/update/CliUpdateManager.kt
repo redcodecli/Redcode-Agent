@@ -73,7 +73,7 @@ class LiveUnifiedUpdateManager(
                 isUpdatingCli = false,
                 appVersionLabel = AppVersion.current.label,
                 cliInstalledVersion = installedCli,
-                statusMessage = "Checking App & Redcode CLI updates…",
+                statusMessage = "Checking for updates…",
                 errorMessage = null,
             )
         }
@@ -92,7 +92,7 @@ class LiveUnifiedUpdateManager(
             val cliNeedsUpdate = cliRelease != null && isRemoteCliNewer(cliRelease.version, installedCli)
 
             var cliUpdatedTo: String? = null
-            var cliError: String? = cliReleaseResult.exceptionOrNull()?.message
+            var cliError: String? = cliReleaseResult.exceptionOrNull()?.let { "Unable to check for updates. Please try again." }
 
             if (cliNeedsUpdate && cliRelease != null && runtime.hasInstalledRuntimeOnDisk()) {
                 _state.update {
@@ -100,32 +100,24 @@ class LiveUnifiedUpdateManager(
                         isUpdatingCli = true,
                         cliLatestVersion = cliRelease.version,
                         cliUpdateAvailable = true,
-                        statusMessage = "Updating Redcode CLI to ${cliRelease.version}…",
+                        statusMessage = "Updating runtime…",
                     )
                 }
                 val installOutcome = downloadVerifyAndInstallCli(runtime, cliRelease)
                 installOutcome.onSuccess {
                     cliUpdatedTo = cliRelease.version
                 }.onFailure { err ->
-                    cliError = err.message ?: "Could not update Redcode CLI."
+                    cliError = "Unable to apply update. Please try again."
                     AppLog.app.error { "CLI update failed: ${err.javaClass.simpleName}: ${err.message}" }
                 }
             }
 
             val updatedCliVer = cliUpdatedTo ?: installedCli
             val summary = when {
-                appRelease != null && cliUpdatedTo != null ->
-                    "App ${appRelease.versionName} update available & Redcode CLI updated to $cliUpdatedTo."
-                cliUpdatedTo != null ->
-                    "Redcode CLI updated to $cliUpdatedTo! App is up to date."
-                appRelease != null && cliError != null ->
-                    "App ${appRelease.versionName} update available (CLI check: $cliError)."
-                appRelease != null ->
-                    "App ${appRelease.versionName} update available! Redcode CLI is up to date ($updatedCliVer)."
-                cliError != null ->
-                    null
-                else ->
-                    "Everything is up to date (App ${AppVersion.current.label} · CLI $updatedCliVer)."
+                appRelease != null -> "Update available"
+                cliUpdatedTo != null -> "Updated successfully"
+                cliError != null -> null
+                else -> "You're up to date"
             }
 
             _state.update {
@@ -136,7 +128,7 @@ class LiveUnifiedUpdateManager(
                     cliLatestVersion = cliRelease?.version ?: updatedCliVer,
                     appUpdateAvailable = appRelease != null,
                     cliUpdateAvailable = cliNeedsUpdate && cliUpdatedTo == null,
-                    appReleaseTitle = appRelease?.versionName,
+                    appReleaseTitle = if (appRelease != null) "Update available" else null,
                     statusMessage = summary,
                     errorMessage = if (summary == null) cliError else null,
                 )
