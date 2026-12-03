@@ -7,7 +7,7 @@ MANIFEST="runtime-asset-pack/src/main/assets/runtime/runtime-manifest.json"
 OUT="runtime-asset-pack/src/main/assets/runtime/ubuntu-rootfs.tgz"
 rm -f runtime-asset-pack/src/main/assets/runtime/ubuntu-rootfs.tar.gz
 DEFAULT_TAG="runtime-bundle-2026.12.01-ubuntu24.04.5-opencode-v2.4.3"
-REPO="${GITHUB_REPOSITORY:-red-code-cli/Redcode-Agent}"
+REPO="${GITHUB_REPOSITORY:-redcodecli/Redcode-Agent}"
 
 EXPECTED_SHA="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["rootfsSha256"])' "$MANIFEST")"
 RELEASE_URL="${REDCODE_BUNDLED_RUNTIME_URL:-https://github.com/${REPO}/releases/download/${DEFAULT_TAG}/ubuntu-rootfs.tar.gz}"
