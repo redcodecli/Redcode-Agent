@@ -56,6 +56,8 @@
     <string name="settings_agents_primary_header" translatable="false">Primary Agent</string>
     <string name="settings_agents_subagents_header" translatable="false">Subagents</string>
     <string name="settings_agents_load_failed" translatable="false">Could not load agents</string>
+    <string name="settings_agents_empty_title" translatable="false">No Custom Agents Yet</string>
+    <string name="settings_agents_empty_desc" translatable="false">Tap + to create a custom agent for your workspace.</string>
     <string name="settings_agents_default_badge" translatable="false">Default</string>
     <string name="settings_agents_status_active" translatable="false">Active</string>
     <string name="settings_agents_mode_primary" translatable="false">Primary</string>
@@ -127,4 +129,16 @@
     <!-- Unified Updates -->
     <string name="settings_updates_title" translatable="false">Check for Updates</string>
     <string name="settings_updates_checking" translatable="false">Checking App &amp; CLI…</string>
+
+    <!-- On-Demand Tools -->
+    <string name="settings_tools_title" translatable="false">Tools</string>
+    <string name="settings_tools_search_placeholder" translatable="false">Search tools, SDKs, runtimes</string>
+    <string name="settings_tools_search_empty" translatable="false">No matching tools</string>
+    <string name="settings_tools_install" translatable="false">Install</string>
+    <string name="settings_tools_installing" translatable="false">Installing…</string>
+    <string name="settings_tools_installed" translatable="false">Installed</string>
+    <string name="settings_tools_retry" translatable="false">Retry</string>
+    <string name="settings_tools_uninstall_title" translatable="false">Remove %1$s?</string>
+    <string name="settings_tools_uninstall_message" translatable="false">Removes this tool package from your on-device workspace to free storage.</string>
+    <string name="settings_tools_footer_note" translatable="false">Tools are installed on demand into your on-device Linux workspace so Redcode agents can build React, Android, Python, Go, Rust, and C/C++ projects directly. Nothing extra is bundled inside the APK.</string>
 </resources>

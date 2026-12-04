@@ -84,6 +84,8 @@ interface LocalRuntimeClient {
     fun hasInstalledRuntimeOnDisk(): Boolean
     fun needsBundledUpgrade(): Boolean = false
     fun resolveHostFile(serverPath: String): java.io.File? = null
+    fun runtimeRootDirectory(): java.io.File? = null
+    suspend fun runGuestShell(script: String, onOutputLine: (String) -> Unit = {}): Result<String> = Result.success("")
     fun getOrCreateServerPassword(): String
     fun buildLocalServer(): OpenCodeServer
     suspend fun isServerHealthy(): Boolean

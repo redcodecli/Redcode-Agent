@@ -1073,7 +1073,11 @@ class LiveOpenCodeConfigManager(
         liveAgents: List<OpenCodeAgentConfig>,
         defaultAgentId: String,
     ): List<OpenCodeAgentConfig> {
-        val builtInIds = setOf("build", "plan", "general", "explore", "compaction", "title", "summary")
+        val builtInIds = setOf(
+            "build", "plan", "chat", "general", "explore", "compaction", "title", "summary",
+            "architect", "reviewer", "debugger", "tester", "critic", "swarm", "strategist",
+            "tournament", "coordinator",
+        )
         val configAgents = extractAgentsFromConfig(root)
         val byId = LinkedHashMap<String, OpenCodeAgentConfig>()
 
@@ -1086,7 +1090,7 @@ class LiveOpenCodeConfigManager(
                 temperature = fromCfg?.temperature ?: live.temperature,
                 enabled = fromCfg?.enabled ?: live.enabled,
                 permissions = fromCfg?.permissions?.takeIf { it.isNotEmpty() } ?: live.permissions,
-                isBuiltIn = live.id in builtInIds && fromCfg == null,
+                isBuiltIn = live.id.lowercase() in builtInIds,
                 isDefault = live.id == defaultAgentId && live.mode == OpenCodeAgentMode.Primary,
             )
         }

@@ -72,6 +72,8 @@ sealed interface SettingsPage {
     data object Providers : SettingsPage
     /** Settings › Skills. */
     data object Skills : SettingsPage
+    /** Settings › Tools. */
+    data object Tools : SettingsPage
     /** Settings › Experimental; [focus] scrolls to and tints that experiment's row (What's New). */
     data class Experimental(val focus: String? = null) : SettingsPage
     /** Settings › Developer. */

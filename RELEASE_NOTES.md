@@ -1,6 +1,4 @@
+• New on-demand Tools center in Settings with 1-click install for React, Vite, Next.js, Android Build SDK, OpenJDK 17, Python, Go, Rust, C/C++ and CLI tools
+• Settings → Agents now shows only your custom user-created agents
 • Unified single-card Settings layout with hidden 10-tap Developer and Health controls
-• Bundled on-device Node.js runtime for tools, scripts, and MCP servers
-• Cleaner update experience with reliable in-app APK installation
-• Custom Provider configuration with automatic latest model discovery
-• Skills Manager with direct ZIP/markdown import
-• Smarter on-demand subagent and MCP orchestration
+• Built-in on-device Node.js runtime and reliable in-app APK updater

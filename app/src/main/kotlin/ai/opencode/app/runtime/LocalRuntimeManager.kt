@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.os.Process as AndroidProcess
 import android.os.StatFs
 import android.system.Os
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +158,71 @@ class LiveLocalRuntimeClient(
         if (!hasInstalledRuntimeOnDisk()) return false
         val stamped = readInstalledRuntimeVersion()
         return stamped != BundledRuntimeSource.BUNDLED_RUNTIME_VERSION
+    }
+
+    override fun runtimeRootDirectory(): File = runtimeRootDir
+
+    override suspend fun runGuestShell(
+        script: String,
+        onOutputLine: (String) -> Unit,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            if (!isRootfsIntact()) {
+                return@withContext Result.failure(IllegalStateException("Workspace environment is not initialized yet."))
+            }
+            ensureArm64Supported()
+            ensureProotAvailable()
+            prootTmpDir.mkdirs()
+            configureUbuntuEnvironment()
+
+            val builder = ProcessBuilder(buildProotCommand(listOf("/bin/bash", "-lc", script)))
+            builder.redirectErrorStream(true)
+            applyProotHostEnvironment(builder.environment(), password = null)
+
+            val process = builder.start()
+            val tail = ArrayDeque<String>(40)
+            val readerJob = scope.launch {
+                runCatching {
+                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            val trimmed = line.trim()
+                            if (trimmed.isNotEmpty()) {
+                                synchronized(tail) {
+                                    if (tail.size >= 40) tail.removeFirst()
+                                    tail.addLast(trimmed)
+                                }
+                                onOutputLine(trimmed)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val finished = process.waitFor(20, TimeUnit.MINUTES)
+            if (!finished) {
+                terminateProcessHandle(process)
+                runCatching { readerJob.cancel() }
+                return@withContext Result.failure(IllegalStateException("Tool installation timed out."))
+            }
+            runCatching { readerJob.join() }
+            val code = process.exitValue()
+            val output = synchronized(tail) { tail.joinToString("\n") }
+            if (code == 0) {
+                Result.success(output)
+            } else {
+                val reason = synchronized(tail) {
+                    tail.lastOrNull {
+                        it.startsWith("E:") || it.contains("error", ignoreCase = true) || it.contains("failed", ignoreCase = true)
+                    } ?: tail.lastOrNull()
+                }
+                Result.failure(IllegalStateException(reason ?: "Command failed (exit $code)."))
+            }
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
     }
 
     override fun resolveHostFile(serverPath: String): File? {
@@ -1153,6 +1219,13 @@ class LiveLocalRuntimeClient(
             DPkg::Options { "--force-confdef"; "--force-confold"; };
             """.trimIndent() + "\n",
         )
+        val profileTools = File(runtimeRootDir, "etc/profile.d/redcode-tools.sh")
+        profileTools.parentFile?.mkdirs()
+        if (!profileTools.exists()) {
+            profileTools.writeText(
+                "export PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\n",
+            )
+        }
     }
 
     /** Copies legacy `~/.config/opencode` config and skills into `~/.config/redcode` if missing. */
@@ -1220,13 +1293,51 @@ class LiveLocalRuntimeClient(
         }
         cmd += "HOME=/root"
         cmd += "USER=root"
-        cmd += "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        cmd += "BASH_ENV=/etc/profile.d/redcode-tools.sh"
+        cmd += buildGuestPathEnv()
+        if (File(runtimeRootDir, "usr/lib/android-sdk").isDirectory) {
+            cmd += "ANDROID_HOME=/usr/lib/android-sdk"
+            cmd += "ANDROID_SDK_ROOT=/usr/lib/android-sdk"
+        }
+        val jdk17 = File(runtimeRootDir, "usr/lib/jvm/java-17-openjdk-arm64")
+        val jdk21 = File(runtimeRootDir, "usr/lib/jvm/java-21-openjdk-arm64")
+        when {
+            jdk17.isDirectory -> cmd += "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64"
+            jdk21.isDirectory -> cmd += "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64"
+        }
         cmd += "TERM=xterm-256color"
         cmd += "LANG=C.UTF-8"
         cmd += "REDCODE_FILEWATCHER_DISABLE=1"
         cmd += "OPENCODE_FILEWATCHER_DISABLE=1"
         cmd.addAll(guestArgs)
         return cmd
+    }
+
+    private fun buildGuestPathEnv(): String {
+        val parts = mutableListOf(
+            "/usr/local/sbin",
+            "/usr/local/bin",
+            "/usr/sbin",
+            "/usr/bin",
+            "/sbin",
+            "/bin",
+        )
+        if (File(runtimeRootDir, "usr/lib/android-sdk/platform-tools").isDirectory) {
+            parts += "/usr/lib/android-sdk/platform-tools"
+        }
+        if (File(runtimeRootDir, "usr/lib/android-sdk/build-tools").isDirectory) {
+            parts += "/usr/lib/android-sdk/build-tools/debian"
+        }
+        if (File(runtimeRootDir, "root/.cargo/bin").isDirectory) {
+            parts += "/root/.cargo/bin"
+        }
+        if (File(runtimeRootDir, "root/go/bin").isDirectory) {
+            parts += "/root/go/bin"
+        }
+        if (File(runtimeRootDir, "root/.local/bin").isDirectory) {
+            parts += "/root/.local/bin"
+        }
+        return "PATH=${parts.joinToString(":")}"
     }
 
     internal fun applyProotHostEnvironment(env: MutableMap<String, String>, password: String?) {

@@ -129,37 +129,50 @@ fun AgentsSettingsView(store: SettingsStore) {
                 )
             }
             else -> {
-                val primary = state.managed.primaryAgents
-                val subagents = state.managed.subagents
-                if (primary.isNotEmpty()) {
-                    settingsSection(
-                        key = "agents-primary",
-                        header = primaryHeader,
-                    ) {
-                        primary.forEachIndexed { index, agent ->
-                            if (index > 0) SettingsDivider(inset = true)
-                            AgentCardRow(
-                                agent = agent,
-                                models = state.managed.models,
-                                expanded = agent.id in state.expandedAgentIds,
-                                send = send,
-                            )
+                val primary = state.managed.primaryAgents.filter { !it.isBuiltIn }
+                val subagents = state.managed.subagents.filter { !it.isBuiltIn }
+                if (primary.isEmpty() && subagents.isEmpty()) {
+                    item(key = "agents-empty") {
+                        OpenCodeContentUnavailable(
+                            symbol = SFSymbol.Person2,
+                            title = stringResource(R.string.settings_agents_empty_title),
+                            description = stringResource(R.string.settings_agents_empty_desc),
+                            action = stringResource(R.string.settings_agents_add),
+                            onAction = { send(ServerConfigFeature.Action.AgentCreateTapped) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
+                        )
+                    }
+                } else {
+                    if (primary.isNotEmpty()) {
+                        settingsSection(
+                            key = "agents-primary",
+                            header = primaryHeader,
+                        ) {
+                            primary.forEachIndexed { index, agent ->
+                                if (index > 0) SettingsDivider(inset = true)
+                                AgentCardRow(
+                                    agent = agent,
+                                    models = state.managed.models,
+                                    expanded = agent.id in state.expandedAgentIds,
+                                    send = send,
+                                )
+                            }
                         }
                     }
-                }
-                if (subagents.isNotEmpty()) {
-                    settingsSection(
-                        key = "agents-subagents",
-                        header = subagentsHeader,
-                    ) {
-                        subagents.forEachIndexed { index, agent ->
-                            if (index > 0) SettingsDivider(inset = true)
-                            AgentCardRow(
-                                agent = agent,
-                                models = state.managed.models,
-                                expanded = agent.id in state.expandedAgentIds,
-                                send = send,
-                            )
+                    if (subagents.isNotEmpty()) {
+                        settingsSection(
+                            key = "agents-subagents",
+                            header = subagentsHeader,
+                        ) {
+                            subagents.forEachIndexed { index, agent ->
+                                if (index > 0) SettingsDivider(inset = true)
+                                AgentCardRow(
+                                    agent = agent,
+                                    models = state.managed.models,
+                                    expanded = agent.id in state.expandedAgentIds,
+                                    send = send,
+                                )
+                            }
                         }
                     }
                 }
