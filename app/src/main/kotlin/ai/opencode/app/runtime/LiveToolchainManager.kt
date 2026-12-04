@@ -248,7 +248,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 if [ -d "/usr/lib/android-sdk/platform-tools" ]; then
   export ANDROID_HOME="/usr/lib/android-sdk"
   export ANDROID_SDK_ROOT="/usr/lib/android-sdk"
-  export PATH="$PATH:/usr/lib/android-sdk/platform-tools:/usr/lib/android-sdk/build-tools/debian"
+  export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/android-sdk/platform-tools:/usr/lib/android-sdk/build-tools/debian"
 fi
 if [ -d "/usr/lib/jvm/java-17-openjdk-arm64" ]; then
   export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-arm64"
