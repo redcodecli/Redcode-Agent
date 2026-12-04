@@ -12,10 +12,10 @@ import ai.opencode.feature.settings.ToolchainCategory
 import ai.opencode.server.OpenCodeClient
 import ai.opencode.server.OpenCodeServer
 import ai.opencode.server.config.LiveOpenCodeConfigManager
-import ai.opencode.server.config.OpenCodeConfigDocument
 import ai.opencode.server.config.OpenCodeConfigHostBridge
 import ai.opencode.server.model.OpenCodeAgentConfig
 import ai.opencode.server.model.OpenCodeAgentMode
+import ai.opencode.server.model.OpenCodeConfigDocument
 import ai.opencode.core.dependencies.withDependenciesSuspending
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,7 +85,7 @@ class LiveToolchainManagerTests {
             override fun hasInstalledRuntimeOnDisk() = true
             override fun runtimeRootDirectory() = rootfs
             override fun getOrCreateServerPassword() = "Redcode"
-            override fun buildLocalServer() = OpenCodeServer("http://127.0.0.1:4440", "opencode", "Redcode", "Redcode")
+            override fun buildLocalServer() = OpenCodeServer(url = "http://127.0.0.1:4440", username = "opencode", password = "Redcode", name = "Redcode")
             override suspend fun isServerHealthy() = true
             override suspend fun ensureSetupAndStart() = Result.success(buildLocalServer())
             override suspend fun startServerIfReady() = Result.success(buildLocalServer())
@@ -134,7 +134,7 @@ class LiveToolchainManagerTests {
         File(runtimeRoot, "root/.config/redcode/redcode.json").writeText(
             """{"agents":{"my-helper":{"mode":"primary","description":"Custom helper"}}}""",
         )
-        val server = OpenCodeServer("http://127.0.0.1:4440", "opencode", "Redcode", "Redcode")
+        val server = OpenCodeServer(url = "http://127.0.0.1:4440", username = "opencode", password = "Redcode", name = "Redcode")
         val manager = LiveOpenCodeConfigManager()
 
         withDependenciesSuspending({
