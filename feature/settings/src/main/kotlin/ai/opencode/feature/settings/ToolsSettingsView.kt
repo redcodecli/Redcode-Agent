@@ -163,18 +163,29 @@ fun ToolsSettingsView(store: SettingsStore) {
     }
 
     uninstallCandidate?.let { target ->
+        val titleText = stringResource(R.string.settings_tools_uninstall_title, target.name)
+        val bodyText = stringResource(R.string.settings_tools_uninstall_message)
+        val confirmText = stringResource(R.string.settings_config_delete)
+        val cancelText = stringResource(ai.opencode.core.R.string.common_cancel)
         OpenCodeAlertDialog(
             onDismissRequest = { uninstallCandidate = null },
-            title = stringResource(R.string.settings_tools_uninstall_title, target.name),
-            message = stringResource(R.string.settings_tools_uninstall_message),
-            confirmLabel = stringResource(R.string.settings_config_delete),
-            onConfirm = {
-                uninstallCandidate = null
-                scope.launch { toolchain.uninstallTool(target.id) }
+            title = { Text(titleText) },
+            text = { Text(bodyText) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        uninstallCandidate = null
+                        scope.launch { toolchain.uninstallTool(target.id) }
+                    },
+                ) {
+                    Text(confirmText, color = OpenCodeTheme.colors.destructive)
+                }
             },
-            destructive = true,
-            dismissLabel = stringResource(ai.opencode.core.R.string.common_cancel),
-            onDismiss = { uninstallCandidate = null },
+            dismissButton = {
+                TextButton(onClick = { uninstallCandidate = null }) {
+                    Text(cancelText)
+                }
+            },
         )
     }
 }
