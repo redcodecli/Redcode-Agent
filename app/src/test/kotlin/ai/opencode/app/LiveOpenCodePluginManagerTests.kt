@@ -8,11 +8,10 @@ import ai.opencode.core.testing.TestIsolationRule
 import ai.opencode.feature.settings.OpenCodePluginCatalog
 import ai.opencode.server.OpenCodeClient
 import ai.opencode.server.OpenCodeServer
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.net.InetSocketAddress
 
 class LiveOpenCodePluginManagerTests {
     @get:Rule val isolation = TestIsolationRule()
@@ -88,9 +88,15 @@ class LiveOpenCodePluginManagerTests {
             override fun markPermissionsPrompted() {}
         }
 
-        val mockRegistry = MockWebServer()
-        mockRegistry.enqueue(MockResponse().setResponseCode(200).setBody("""{"version":"1.2.0"}"""))
-        mockRegistry.start()
+        val mockRegistry = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                val body = """{"version":"1.2.0"}""".toByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+            start()
+        }
 
         try {
             val manager = LiveOpenCodePluginManager(
@@ -104,7 +110,7 @@ class LiveOpenCodePluginManagerTests {
                     )
                 },
                 terminalProvider = { terminal },
-                npmRegistryBaseUrl = mockRegistry.url("/").toString(),
+                npmRegistryBaseUrl = "http://127.0.0.1:${mockRegistry.address.port}",
             )
 
             val installRes = manager.installPluginSpecs(listOf("oh-my-opencode"))
@@ -128,7 +134,7 @@ class LiveOpenCodePluginManagerTests {
             val afterRemove = manager.state.value.items.first { it.packageName == "oh-my-opencode" }
             assertFalse(afterRemove.isInstalled)
         } finally {
-            mockRegistry.shutdown()
+            mockRegistry.stop(0)
         }
     }
 }
