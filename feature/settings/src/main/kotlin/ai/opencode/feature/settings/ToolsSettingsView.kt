@@ -37,7 +37,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,18 +46,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 @Composable
 fun ToolsSettingsView(store: SettingsStore) {
     val toolchain = remember { dependency(ToolchainClient) }
     val state by toolchain.state.collectAsState()
-    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var uninstallCandidate by remember { mutableStateOf<ToolchainDescriptor?>(null) }
 
-    LaunchedEffect(toolchain) {
-        toolchain.refresh(force = false)
+    LaunchedEffect(Unit) {
+        toolchain.refresh(force = true)
+    }
+    LaunchedEffect(state.activeToolId) {
+        if (state.activeToolId == null) {
+            toolchain.refresh(force = false)
+        }
     }
 
     val normalizedQuery = query.trim().lowercase()
@@ -84,6 +86,14 @@ fun ToolsSettingsView(store: SettingsStore) {
         title = stringResource(R.string.settings_tools_title),
         store = store,
         actions = {
+            if (state.activeToolId != null) {
+                OpenCodeIconButton(
+                    symbol = SFSymbol.Terminal,
+                    contentDescription = "View live terminal",
+                    onClick = { store.send(SettingsFeature.Action.PagePushed(SettingsPage.TerminalConsole)) },
+                    style = OpenCodeIconButtonStyle.Standard,
+                )
+            }
             OpenCodeIconButton(
                 symbol = SFSymbol.ArrowClockwise,
                 contentDescription = stringResource(R.string.settings_config_refresh),
@@ -134,7 +144,8 @@ fun ToolsSettingsView(store: SettingsStore) {
                                 item = item,
                                 anyBusy = state.activeToolId != null,
                                 onInstall = {
-                                    scope.launch { toolchain.installTool(item.tool.id) }
+                                    toolchain.startInstallTool(item.tool.id)
+                                    store.send(SettingsFeature.Action.PagePushed(SettingsPage.TerminalConsole))
                                 },
                                 onUninstallTap = {
                                     uninstallCandidate = item.tool
@@ -149,7 +160,7 @@ fun ToolsSettingsView(store: SettingsStore) {
         footerOnly(key = "tools-footer") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "$installedCount / ${state.items.size} toolchains ready for Redcode agents",
+                    text = "$installedCount / ${state.items.size} toolchains ready for OpenCode agents",
                     style = SettingsText.summary.copy(fontWeight = FontWeight.Medium),
                     color = OpenCodeTheme.colors.secondaryText,
                 )
@@ -175,7 +186,8 @@ fun ToolsSettingsView(store: SettingsStore) {
                 TextButton(
                     onClick = {
                         uninstallCandidate = null
-                        scope.launch { toolchain.uninstallTool(target.id) }
+                        toolchain.startUninstallTool(target.id)
+                        store.send(SettingsFeature.Action.PagePushed(SettingsPage.TerminalConsole))
                     },
                 ) {
                     Text(confirmText, color = OpenCodeTheme.colors.destructive)

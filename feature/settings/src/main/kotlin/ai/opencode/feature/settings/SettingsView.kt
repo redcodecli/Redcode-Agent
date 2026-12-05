@@ -173,7 +173,9 @@ private fun SettingsPageContent(store: SettingsStore, page: SettingsPage) {
         SettingsPage.Agents -> AgentsSettingsView(store)
         SettingsPage.Providers -> ProvidersSettingsView(store)
         SettingsPage.Skills -> SkillsSettingsView(store)
+        SettingsPage.Plugins -> PluginsSettingsView(store)
         SettingsPage.Tools -> ToolsSettingsView(store)
+        SettingsPage.TerminalConsole -> TerminalConsoleSettingsView(store)
         is SettingsPage.Experimental -> ExperimentalSettingsView(store, focus = page.focus?.let(ExperimentalFeature::fromRawValue))
         SettingsPage.Developer -> DeveloperSettingsView(store)
         SettingsPage.Playgrounds -> PlaygroundsSettingsView(store)
@@ -399,6 +401,10 @@ private fun SettingsRootPage(store: SettingsStore) {
                 SettingsDivider(inset = true)
                 SettingsRow(stringResource(R.string.settings_skills_title), "square.stack", SettingsTint.Orange, modifier = returnFocus.on(SettingsPage.Skills)) {
                     push(SettingsPage.Skills)
+                }
+                SettingsDivider(inset = true)
+                SettingsRow(stringResource(R.string.settings_plugins_title), "circle.hexagongrid.fill", SettingsTint.Indigo, modifier = returnFocus.on(SettingsPage.Plugins)) {
+                    push(SettingsPage.Plugins)
                 }
                 SettingsDivider(inset = true)
                 SettingsRow(stringResource(R.string.settings_tools_title), "hammer.fill", SettingsTint.Teal, modifier = returnFocus.on(SettingsPage.Tools)) {

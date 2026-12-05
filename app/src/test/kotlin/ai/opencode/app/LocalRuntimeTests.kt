@@ -87,15 +87,13 @@ class LocalRuntimeTests {
             nativeLibDirOverride = libsDir,
         )
 
-        val cmd = client.buildProotCommand(listOf("/usr/local/bin/redcode", "serve", "--hostname", "127.0.0.1", "--port", "4440"))
+        val cmd = client.buildProotCommand(listOf("/usr/local/bin/opencode", "serve", "--hostname", "127.0.0.1", "--port", "4440"))
         val env = HashMap<String, String>()
         client.applyProotHostEnvironment(env, password = "Redcode")
 
         assertFalse("`env -i` must not strip OPENCODE_SERVER_PASSWORD", "-i" in cmd)
         assertTrue(cmd.contains("LD_LIBRARY_PATH"))
         assertTrue(cmd.none { it.contains("Redcode") })
-        assertEquals("Redcode", env["REDCODE_SERVER_PASSWORD"])
-        assertEquals("Redcode", env["REDCODE_PASSWORD"])
         assertEquals("Redcode", env["OPENCODE_SERVER_PASSWORD"])
         assertEquals("Redcode", env["OPENCODE_PASSWORD"])
     }
@@ -207,7 +205,6 @@ class LocalRuntimeTests {
                 }
                 override fun upgradeSystemOnly() {
                     upgradedSystemCalled = true
-                    File(rootfs, "usr/local/bin/redcode").writeText("#!/bin/sh\necho upgraded\n")
                     File(rootfs, "usr/local/bin/opencode").writeText("#!/bin/sh\necho upgraded\n")
                 }
                 override suspend fun configureRuntime() {}
@@ -528,7 +525,7 @@ class LocalRuntimeTests {
             File(rootfs, "tmp").mkdirs()
             File(rootfs, "etc/apt/apt.conf.d").mkdirs()
             File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\n")
-            File(rootfs, "etc/apt/apt.conf.d/99redcode").writeText("APT::Sandbox::User \"root\";\n")
+            File(rootfs, "etc/apt/apt.conf.d/99opencode").writeText("APT::Sandbox::User \"root\";\n")
             File(rootfs, "opt/redcode-mcp").mkdirs()
             File(rootfs, "opt/redcode-mcp/redcode_mcp_bridge.py").writeText("# bridge\n")
         }
@@ -546,7 +543,7 @@ class LocalRuntimeTests {
             executed += RuntimeInstallStep.InstallOpenCode
             beforeStep(RuntimeInstallStep.InstallOpenCode)
             File(rootfs, "usr/local/bin").mkdirs()
-            File(rootfs, "usr/local/bin/redcode").writeText("#!/bin/sh\necho 2.4.11\n")
+            File(rootfs, "usr/local/bin/opencode").writeText("#!/bin/sh\necho 2.4.5\n")
             return BundledRuntimeSource.PINNED_OPENCODE_VERSION
         }
 

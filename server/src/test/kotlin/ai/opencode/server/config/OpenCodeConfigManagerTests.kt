@@ -349,8 +349,8 @@ class OpenCodeConfigManagerTests {
     @Test
     fun customProviderSavesLatestModelsAndSkillsImportZipSafely() = runTest {
         val runtimeRoot = tempDir.newFolder("custom-provider-skills")
-        val configServerPath = "/root/.config/redcode/redcode.json"
-        val hostConfigFile = File(runtimeRoot, "root/.config/redcode/redcode.json")
+        val configServerPath = "/root/.config/opencode/opencode.json"
+        val hostConfigFile = File(runtimeRoot, "root/.config/opencode/opencode.json")
         hostConfigFile.parentFile!!.mkdirs()
         hostConfigFile.writeText("{}")
         val docs = listOf(OpenCodeConfigDocument(type = "document", path = configServerPath))
@@ -402,7 +402,7 @@ class OpenCodeConfigManagerTests {
                     instructions = "## Steps\n1. Check auth",
                 ).getOrThrow()
                 assertTrue(afterSkill.skills.any { it.id == "security-review" })
-                assertTrue(File(runtimeRoot, "root/.config/redcode/skills/security-review/SKILL.md").exists())
+                assertTrue(File(runtimeRoot, "root/.config/opencode/skills/security-review/SKILL.md").exists())
 
                 val zipBytes = ByteArrayOutputStream().apply {
                     ZipOutputStream(this).use { zos ->

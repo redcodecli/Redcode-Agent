@@ -92,7 +92,8 @@ interface LocalRuntimeClient {
     suspend fun ensureSetupAndStart(): Result<OpenCodeServer>
     suspend fun startServerIfReady(): Result<OpenCodeServer>
     suspend fun restartServer(): Result<Unit> = startServerIfReady().map {}
-    fun installedCliVersion(): String = BundledRuntimeSource.PINNED_REDCODE_VERSION
+    fun installedCliVersion(): String = BundledRuntimeSource.PINNED_OPENCODE_VERSION
+    fun isUpstreamOpenCodeInstalled(): Boolean = false
     suspend fun installCliBinaryAndRestart(stagedBinary: java.io.File, newVersion: String): Result<Unit> = Result.success(Unit)
     fun stopServer()
     fun markPermissionsPrompted()
@@ -107,6 +108,7 @@ interface LocalRuntimeClient {
             override val state: StateFlow<LocalRuntimeState> = inertState
             override fun isSetupComplete(): Boolean = false
             override fun hasInstalledRuntimeOnDisk(): Boolean = false
+            override fun isUpstreamOpenCodeInstalled(): Boolean = true
             override fun getOrCreateServerPassword(): String = LOCAL_SERVER_DEFAULT_PASSWORD
             override fun buildLocalServer(): OpenCodeServer =
                 OpenCodeServer(

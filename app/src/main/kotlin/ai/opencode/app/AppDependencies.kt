@@ -1,10 +1,14 @@
 package ai.opencode.app
 
 import ai.opencode.app.runtime.LOCAL_SERVER_PORT
+import ai.opencode.app.runtime.LiveOpenCodePluginManager
 import ai.opencode.app.runtime.LiveToolchainManager
+import ai.opencode.app.runtime.LiveWorkspaceTerminalManager
 import ai.opencode.app.update.LiveUnifiedUpdateManager
+import ai.opencode.feature.settings.PluginManagerClient
 import ai.opencode.feature.settings.ToolchainClient
 import ai.opencode.feature.settings.UnifiedUpdateClient
+import ai.opencode.feature.settings.WorkspaceTerminalClient
 import ai.opencode.app.runtime.LOCAL_SERVER_URL
 import ai.opencode.app.runtime.LocalRuntimeClient
 import ai.opencode.core.dependencies.DependencyValues
@@ -111,8 +115,11 @@ internal object AppDependencies {
                 },
             )
             this[VoiceScreenActivityRegistry] = registry
+            val workspaceTerminal = LiveWorkspaceTerminalManager()
+            this[WorkspaceTerminalClient] = workspaceTerminal
             this[UnifiedUpdateClient] = LiveUnifiedUpdateManager()
-            this[ToolchainClient] = LiveToolchainManager()
+            this[ToolchainClient] = LiveToolchainManager(terminalProvider = { workspaceTerminal })
+            this[PluginManagerClient] = LiveOpenCodePluginManager(terminalProvider = { workspaceTerminal })
             this[OpenCodeConfigHostBridge] = object : OpenCodeConfigHostBridge {
                 private fun isLocalServer(server: OpenCodeServer): Boolean =
                     server.url.startsWith(LOCAL_SERVER_URL) || server.url.contains("127.0.0.1:$LOCAL_SERVER_PORT")
