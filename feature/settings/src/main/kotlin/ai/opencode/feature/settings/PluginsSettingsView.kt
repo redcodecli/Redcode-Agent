@@ -91,6 +91,8 @@ fun PluginsSettingsView(store: SettingsStore) {
     val updatesAvailable = remember(state.items, state.customInstalled) {
         (state.items + state.customInstalled).count { it.isInstalled && it.hasUpdate }
     }
+    val npmHeaderText = stringResource(R.string.settings_plugins_npm_header)
+    val customHeaderText = stringResource(R.string.settings_plugins_custom_header)
 
     SettingsPageScaffold(
         title = stringResource(R.string.settings_plugins_title),
@@ -120,7 +122,7 @@ fun PluginsSettingsView(store: SettingsStore) {
     ) {
         settingsSection(
             key = "plugins-npm-install",
-            header = stringResource(R.string.settings_plugins_npm_header),
+            header = npmHeaderText,
             footer = {
                 Text(
                     text = stringResource(R.string.settings_plugins_npm_hint),
@@ -200,7 +202,7 @@ fun PluginsSettingsView(store: SettingsStore) {
         if (filteredCustom.isNotEmpty()) {
             settingsSection(
                 key = "plugins-custom",
-                header = stringResource(R.string.settings_plugins_custom_header),
+                header = customHeaderText,
             ) {
                 filteredCustom.forEachIndexed { idx, item ->
                     if (idx > 0) SettingsDivider(inset = true)
