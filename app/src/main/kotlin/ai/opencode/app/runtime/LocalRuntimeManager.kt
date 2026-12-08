@@ -142,14 +142,16 @@ class LiveLocalRuntimeClient(
 
     private fun ensureRealRedcodeBinary(root: File = runtimeRootDir) {
         val target = File(root, "usr/local/bin/redcode")
-        val legacyUpstream = File(root, "usr/local/bin/opencode")
-        val legacyMarker = File(root, "usr/local/bin/.opencode-upstream-v1")
-        if (legacyMarker.exists()) {
-            runCatching { legacyMarker.delete() }
-        }
-        val legacySymlink = runCatching { java.nio.file.Files.isSymbolicLink(legacyUpstream.toPath()) }.getOrDefault(false)
-        if (legacyUpstream.exists() || legacySymlink) {
-            runCatching { legacyUpstream.delete() }
+        if (target.isFile && target.length() > 1_000_000L) {
+            val legacyUpstream = File(root, "usr/local/bin/opencode")
+            val legacyMarker = File(root, "usr/local/bin/.opencode-upstream-v1")
+            if (legacyMarker.exists()) {
+                runCatching { legacyMarker.delete() }
+            }
+            val legacySymlink = runCatching { java.nio.file.Files.isSymbolicLink(legacyUpstream.toPath()) }.getOrDefault(false)
+            if (legacyUpstream.exists() || legacySymlink) {
+                runCatching { legacyUpstream.delete() }
+            }
         }
         markBinaryExecutable(target)
     }
@@ -590,13 +592,19 @@ class LiveLocalRuntimeClient(
             stopServerForUpgradeLocked()
             stepExecutor.upgradeSystemOnly()
             configureUbuntuEnvironment()
+            val cliVer = stepExecutor.verifyOrInstallBundledOpenCode()
             readyMarkerFile.writeText("ready-v1\n")
             packagesMarkerFile.writeText("packages-v1\n")
             writeRuntimeVersionStamp(BundledRuntimeSource.BUNDLED_RUNTIME_VERSION)
-            sharedStore.reference(LocalRuntimeKeys.opencodeVersion).set(BundledRuntimeSource.PINNED_OPENCODE_VERSION)
+            sharedStore.reference(LocalRuntimeKeys.opencodeVersion).set(cliVer)
             sharedStore.flush()
         }.onFailure { err ->
-            AppLog.app.error { "system runtime upgrade skipped (${err.javaClass.simpleName}): keeping existing runtime" }
+            AppLog.app.error { "system runtime upgrade failed (${err.javaClass.simpleName}): ${err.message}" }
+            if (!redcodeBinaryFile.exists()) {
+                runCatching { readyMarkerFile.delete() }
+                runCatching { legacyReadyMarkerFile.delete() }
+                runCatching { sharedStore.reference(LocalRuntimeKeys.setupComplete).set(false) }
+            }
         }
     }
 

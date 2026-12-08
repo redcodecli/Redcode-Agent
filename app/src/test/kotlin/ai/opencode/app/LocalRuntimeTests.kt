@@ -496,6 +496,97 @@ class LocalRuntimeTests {
         scope.skipInFlightEffects()
     }
 
+    @Test
+    fun savedLocalHomeWithIncompleteRuntimeRunsSetupInsteadOfFailingConnect() = runTest {
+        val shared = AppTestShared()
+        val scope = detachedScope(coroutineContext)
+        val localServer = OpenCodeServer(
+            url = LOCAL_SERVER_URL,
+            username = LOCAL_SERVER_USERNAME,
+            password = LOCAL_SERVER_DEFAULT_PASSWORD,
+            name = LOCAL_SERVER_DISPLAY_NAME,
+        )
+        shared.run {
+            shared(ServerSharedKeys.savedServer).set(localServer)
+        }
+        var setupCalls = 0
+        val fakeRuntime = FakeLocalRuntimeClient(
+            setupComplete = false,
+            onSetup = {
+                setupCalls++
+                Result.success(localServer)
+            },
+            server = localServer,
+        )
+
+        val initialState = shared.appState()
+        assertNotNull(initialState.home)
+
+        val store = shared.appStore(initialState, scope) {
+            this[LocalRuntimeClient] = fakeRuntime
+            this[OpenCodeClient] = OpenCodeClient.testValue.copy(
+                health = {},
+                homeSnapshot = { OpenCodeHomeSnapshot(projects = emptyList(), sessions = emptyList(), activeSessionIDs = emptySet()) },
+            )
+        }
+        store.exhaustive = false
+
+        store.send(AppFeature.Action.Task) {
+            it.copy(home = null, localRuntimeMode = AppFeature.State.LocalRuntimeMode.Setup)
+        }
+        store.receiveCase<AppFeature.Action.LocalRuntimeFinished>()
+        store.receiveCase<AppFeature.Action.HealthResponse>()
+        store.receiveCase<AppFeature.Action.HomeResponse>()
+
+        assertEquals(1, setupCalls)
+        assertEquals(AppFeature.State.LocalRuntimeMode.None, store.state.localRuntimeMode)
+        assertNotNull(store.state.home)
+        scope.skipInFlightEffects()
+    }
+
+    @Test
+    fun manualConnectRetryStartsStoppedLocalServerBeforeProbing() = runTest {
+        val shared = AppTestShared()
+        val scope = detachedScope(coroutineContext)
+        val localServer = OpenCodeServer(
+            url = LOCAL_SERVER_URL,
+            username = LOCAL_SERVER_USERNAME,
+            password = LOCAL_SERVER_DEFAULT_PASSWORD,
+            name = LOCAL_SERVER_DISPLAY_NAME,
+        )
+        var healthy = false
+        var setupCalls = 0
+        val fakeRuntime = FakeLocalRuntimeClient(
+            setupComplete = true,
+            server = localServer,
+            serverHealthy = { healthy },
+            onSetup = {
+                setupCalls++
+                healthy = true
+                Result.success(localServer)
+            },
+        )
+
+        val store = shared.appStore(shared.appState().load(localServer), scope) {
+            this[LocalRuntimeClient] = fakeRuntime
+            this[OpenCodeClient] = OpenCodeClient.testValue.copy(
+                health = {
+                    if (!healthy) throw ai.opencode.server.OpenCodeClientError("Connection refused")
+                },
+                homeSnapshot = { OpenCodeHomeSnapshot(projects = emptyList(), sessions = emptyList(), activeSessionIDs = emptySet()) },
+            )
+        }
+        store.exhaustive = false
+
+        store.send(AppFeature.Action.ConnectButtonTapped)
+        store.receiveCase<AppFeature.Action.HealthResponse>()
+        store.receiveCase<AppFeature.Action.HomeResponse>()
+
+        assertEquals(1, setupCalls)
+        assertEquals(AppFeature.State.Connection.Connected, store.state.connection)
+        scope.skipInFlightEffects()
+    }
+
     private fun recordingExecutor(
         baseDir: File,
         executed: MutableList<RuntimeInstallStep>,
@@ -559,6 +650,8 @@ class LocalRuntimeTests {
     private class FakeLocalRuntimeClient(
         private val setupComplete: Boolean,
         private val server: OpenCodeServer,
+        private val needsUpgrade: Boolean = false,
+        private val serverHealthy: () -> Boolean = { true },
         private val onSetup: suspend () -> Result<OpenCodeServer> = { Result.success(server) },
         private val onStart: suspend () -> Result<OpenCodeServer> = { Result.success(server) },
     ) : LocalRuntimeClient {
@@ -566,9 +659,10 @@ class LocalRuntimeTests {
         override val state: StateFlow<LocalRuntimeState> = MutableStateFlow(LocalRuntimeState())
         override fun isSetupComplete(): Boolean = setupComplete
         override fun hasInstalledRuntimeOnDisk(): Boolean = setupComplete
+        override fun needsBundledUpgrade(): Boolean = needsUpgrade
         override fun getOrCreateServerPassword(): String = server.password
         override fun buildLocalServer(): OpenCodeServer = server
-        override suspend fun isServerHealthy(): Boolean = true
+        override suspend fun isServerHealthy(): Boolean = serverHealthy()
         override suspend fun ensureSetupAndStart(): Result<OpenCodeServer> = onSetup()
         override suspend fun startServerIfReady(): Result<OpenCodeServer> = onStart()
         override fun stopServer() {}

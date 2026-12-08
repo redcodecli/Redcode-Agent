@@ -606,8 +606,8 @@ class AppFeature : Reducer<AppFeature.State, AppFeature.Action> {
             val saved = state.savedServer.value
             if (runtime.isManagedRuntimeEnabled) {
                 val isLocalSaved = saved == null || saved.isLocalRedcodeServer()
-                if (!runtime.isSetupComplete() && isLocalSaved && state.home == null && state.connection == State.Connection.Idle) {
-                    return startLocalRuntimeSetup(state, runtime)
+                if ((!runtime.isSetupComplete() || (isLocalSaved && runtime.needsBundledUpgrade())) && isLocalSaved) {
+                    return startLocalRuntimeSetup(state.withoutHome(), runtime)
                 }
                 if (runtime.isSetupComplete()) {
                     val autoEffect = startLocalRuntimeBackgroundEffect(runtime)
@@ -815,6 +815,22 @@ class AppFeature : Reducer<AppFeature.State, AppFeature.Action> {
     }
 
     private fun home(state: State, action: HomeFeature.Action): Reduced<State, Action> = when (action) {
+        HomeFeature.Action.RetryConnectionTapped -> {
+            val runtime = dependency(LocalRuntimeClient)
+            val isLocalHome = state.home?.server?.isLocalRedcodeServer() == true
+            if (runtime.isManagedRuntimeEnabled && isLocalHome) {
+                Reduced(
+                    state,
+                    Effect.run<Action> { send ->
+                        if (!runtime.isServerHealthy()) {
+                            send(Action.LocalRuntimeFinished(runtime.ensureSetupAndStart()))
+                        }
+                    }.cancellable(CancelID.LocalRuntime, cancelInFlight = true),
+                )
+            } else {
+                Reduced(state)
+            }
+        }
         is HomeFeature.Action.Delegate -> homeDelegate(state, action.action)
         // Home has taken its first snapshot (children run first): actions that waited for the
         // list can resolve now.
@@ -1196,11 +1212,19 @@ class AppFeature : Reducer<AppFeature.State, AppFeature.Action> {
         if (!keepingHome) next = next.withoutHome()
         val link = dependency(ServerLinkClient)
         val localNetwork = dependency(LocalNetworkPermission)
+        val runtime = dependency(LocalRuntimeClient)
         val health = Effect.run<Action> { send ->
+            var probeTarget = attempt.server
+            if (runtime.isManagedRuntimeEnabled && probeTarget.isLocalRedcodeServer() && !runtime.isServerHealthy()) {
+                val started = runtime.ensureSetupAndStart().getOrNull()
+                if (started != null) {
+                    probeTarget = started
+                }
+            }
             // Android 17 asks on the first local network connection.
-            if (localNetwork.blocks(attempt.server)) localNetwork.request()
+            if (localNetwork.blocks(probeTarget)) localNetwork.request()
             val result = try {
-                Result.success(link.probe(attempt.server))
+                Result.success(link.probe(probeTarget))
             } catch (error: OpenCodeClientError) {
                 Result.failure(error)
             }

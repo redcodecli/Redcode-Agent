@@ -80,38 +80,39 @@ if bin_size < 1_000_000:
     raise SystemExit(f"Invalid redcode binary size: {bin_size}")
 
 replaced = False
-with tarfile.open(base_path, "r:gz") as src, tarfile.open(out_path, "w:gz", compresslevel=6) as dst:
-    for member in src:
-        norm = member.name.lstrip("./")
-        if norm in skip_norms:
-            continue
-        if norm == target_norm:
-            ti = tarfile.TarInfo(name=member.name)
+with tarfile.open(base_path, "r:gz") as src:
+    with tarfile.open(out_path, "w:gz", format=src.format, compresslevel=6) as dst:
+        for member in src:
+            norm = member.name.lstrip("./")
+            if norm in skip_norms:
+                continue
+            if norm == target_norm:
+                ti = tarfile.TarInfo(name=member.name)
+                ti.size = bin_size
+                ti.mode = 0o755
+                ti.uid = 0
+                ti.gid = 0
+                ti.uname = "root"
+                ti.gname = "root"
+                ti.mtime = member.mtime
+                with open(bin_path, "rb") as bf:
+                    dst.addfile(ti, bf)
+                replaced = True
+            elif member.isreg():
+                f = src.extractfile(member)
+                dst.addfile(member, f)
+            else:
+                dst.addfile(member)
+        if not replaced:
+            ti = tarfile.TarInfo(name="./usr/local/bin/redcode")
             ti.size = bin_size
             ti.mode = 0o755
             ti.uid = 0
             ti.gid = 0
             ti.uname = "root"
             ti.gname = "root"
-            ti.mtime = member.mtime
             with open(bin_path, "rb") as bf:
                 dst.addfile(ti, bf)
-            replaced = True
-        elif member.isreg():
-            f = src.extractfile(member)
-            dst.addfile(member, f)
-        else:
-            dst.addfile(member)
-    if not replaced:
-        ti = tarfile.TarInfo(name="./usr/local/bin/redcode")
-        ti.size = bin_size
-        ti.mode = 0o755
-        ti.uid = 0
-        ti.gid = 0
-        ti.uname = "root"
-        ti.gname = "root"
-        with open(bin_path, "rb") as bf:
-            dst.addfile(ti, bf)
 
 print("Merged redcode binary into rootfs:", bin_size, "bytes (replaced=" + str(replaced) + ")")
 PY
