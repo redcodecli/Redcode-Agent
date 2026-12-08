@@ -263,7 +263,7 @@ fun PluginsSettingsView(store: SettingsStore) {
         footerOnly(key = "plugins-footer") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "$installedCount installed · ${OpenCodePluginCatalog.top30.size} curated OpenCode V2 plugins",
+                    text = "$installedCount installed · ${OpenCodePluginCatalog.top30.size} curated Redcode plugins",
                     style = SettingsText.summary.copy(fontWeight = FontWeight.Medium),
                     color = OpenCodeTheme.colors.secondaryText,
                 )

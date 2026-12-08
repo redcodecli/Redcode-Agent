@@ -102,7 +102,7 @@ fun TerminalConsoleSettingsView(store: SettingsStore) {
                             onClick = {
                                 val text = state.lines.joinToString("\n") { it.text }
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("OpenCode Terminal", text))
+                                cm?.setPrimaryClip(ClipData.newPlainText("Redcode Terminal", text))
                                 copiedNotice = true
                             },
                             style = OpenCodeIconButtonStyle.Standard,
@@ -170,7 +170,7 @@ fun TerminalConsoleSettingsView(store: SettingsStore) {
                         if (state.isRunning) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Text(
-                                text = "Executing live in OpenCode workspace…",
+                                text = "Executing live in Redcode workspace…",
                                 style = SettingsText.summary.copy(fontWeight = FontWeight.Medium),
                                 color = colors.text,
                                 modifier = Modifier.weight(1f),

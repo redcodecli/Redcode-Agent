@@ -89,8 +89,8 @@ class LiveUnifiedUpdateManager(
             val appRelease = appDeferred.await()
             val cliReleaseResult = cliDeferred.await()
             val cliRelease = cliReleaseResult.getOrNull()
-            val needsUpstreamMigration = !runtime.isUpstreamOpenCodeInstalled()
-            val cliNeedsUpdate = cliRelease != null && (needsUpstreamMigration || isRemoteCliNewer(cliRelease.version, installedCli))
+            val needsRedcodeMigration = !runtime.isRedcodeCliInstalled()
+            val cliNeedsUpdate = cliRelease != null && (needsRedcodeMigration || isRemoteCliNewer(cliRelease.version, installedCli))
 
             var cliUpdatedTo: String? = null
             var cliError: String? = cliReleaseResult.exceptionOrNull()?.let { "Unable to check for updates. Please try again." }
@@ -116,9 +116,9 @@ class LiveUnifiedUpdateManager(
             val updatedCliVer = cliUpdatedTo ?: installedCli
             val summary = when {
                 appRelease != null -> "Update available"
-                cliUpdatedTo != null -> "OpenCode $cliUpdatedTo updated"
+                cliUpdatedTo != null -> "Redcode $cliUpdatedTo updated"
                 cliError != null -> null
-                else -> "OpenCode ($updatedCliVer) up to date"
+                else -> "Redcode ($updatedCliVer) up to date"
             }
 
             _state.update {
@@ -159,13 +159,13 @@ class LiveUnifiedUpdateManager(
         if (tagName.isEmpty()) throw IllegalStateException("CLI release tag missing")
         val assets = root["assets"]?.jsonArray?.mapNotNull { it as? JsonObject }.orEmpty()
         val archiveAsset = assets.firstOrNull {
-            it["name"]?.jsonPrimitive?.contentOrNull == "opencode-linux-arm64.tar.gz"
-        } ?: throw IllegalStateException("ARM64 OpenCode archive not found in $tagName")
+            it["name"]?.jsonPrimitive?.contentOrNull == "redcode-linux-arm64.tar.gz"
+        } ?: throw IllegalStateException("ARM64 Redcode archive not found in $tagName")
         val shaAsset = assets.firstOrNull {
             it["name"]?.jsonPrimitive?.contentOrNull == "SHA256SUMS"
         }
         val archiveUrl = archiveAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull
-            ?: throw IllegalStateException("OpenCode download URL missing")
+            ?: throw IllegalStateException("Redcode download URL missing")
         val shaUrl = shaAsset?.get("browser_download_url")?.jsonPrimitive?.contentOrNull
         return CliRelease(
             version = tagName,
@@ -182,7 +182,7 @@ class LiveUnifiedUpdateManager(
             val context = contextProvider()
             val stageRoot = File(context.cacheDir, "cli-update-${System.nanoTime()}").apply { mkdirs() }
             try {
-                val archiveFile = File(stageRoot, "opencode-linux-arm64.tar.gz")
+                val archiveFile = File(stageRoot, "redcode-linux-arm64.tar.gz")
                 downloadFile(release.archiveUrl, archiveFile)
 
                 val shaText = release.shaUrl?.let { url ->
@@ -194,7 +194,7 @@ class LiveUnifiedUpdateManager(
                 }
                 if (!shaText.isNullOrBlank()) {
                     val expectedHex = shaText.lineSequence()
-                        .firstOrNull { it.contains("opencode-linux-arm64.tar.gz") }
+                        .firstOrNull { it.contains("redcode-linux-arm64.tar.gz") }
                         ?.trim()
                         ?.split(Regex("\\s+"))
                         ?.firstOrNull()
@@ -202,16 +202,16 @@ class LiveUnifiedUpdateManager(
                     if (!expectedHex.isNullOrBlank()) {
                         val actualHex = sha256Hex(archiveFile)
                         if (actualHex != expectedHex) {
-                            throw IllegalStateException("OpenCode archive SHA-256 verification failed.")
+                            throw IllegalStateException("Redcode archive SHA-256 verification failed.")
                         }
                     }
                 }
 
                 val extractDir = File(stageRoot, "extracted").apply { mkdirs() }
                 ai.opencode.app.runtime.TarExtractor.extractTarGz(archiveFile, extractDir)
-                val binFile = File(extractDir, "opencode").takeIf { it.isFile && it.length() > 1_000_000L }
-                    ?: extractDir.walkTopDown().firstOrNull { it.isFile && it.name == "opencode" && it.length() > 1_000_000L }
-                    ?: throw IllegalStateException("Extracted archive does not contain a valid opencode binary.")
+                val binFile = File(extractDir, "redcode").takeIf { it.isFile && it.length() > 1_000_000L }
+                    ?: extractDir.walkTopDown().firstOrNull { it.isFile && it.name == "redcode" && it.length() > 1_000_000L }
+                    ?: throw IllegalStateException("Extracted archive does not contain a valid redcode binary.")
 
                 runtime.installCliBinaryAndRestart(binFile, release.version).getOrThrow()
             } finally {
@@ -245,7 +245,7 @@ class LiveUnifiedUpdateManager(
     }
 
     companion object {
-        private const val CLI_LATEST_RELEASE_URL = "https://api.github.com/repos/anomalyco/opencode/releases/latest"
+        private const val CLI_LATEST_RELEASE_URL = "https://api.github.com/repos/redcodecli/redcodecli/releases/latest"
 
         internal fun isRemoteCliNewer(remoteVersion: String, installedVersion: String): Boolean {
             val r = parseParts(remoteVersion)

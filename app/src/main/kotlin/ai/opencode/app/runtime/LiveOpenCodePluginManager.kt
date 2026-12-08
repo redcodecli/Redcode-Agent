@@ -139,11 +139,11 @@ class LiveOpenCodePluginManager(
         val cleanNames = specs.map { stripVersionTag(it) }.distinct()
         val displayTitle = when {
             isUpdate && cleanNames.size == 1 -> "Updating ${cleanNames.first()}"
-            isUpdate -> "Updating ${cleanNames.size} OpenCode plugins"
+            isUpdate -> "Updating ${cleanNames.size} Redcode plugins"
             cleanNames.size == 1 -> "Installing ${cleanNames.first()}"
-            else -> "Installing ${cleanNames.size} OpenCode plugins"
+            else -> "Installing ${cleanNames.size} Redcode plugins"
         }
-        val commandLine = "npm --prefix ~/.config/opencode install --save ${specs.joinToString(" ")}"
+        val commandLine = "npm --prefix ~/.config/redcode install --save ${specs.joinToString(" ")}"
         terminal.beginTask(title = displayTitle, commandPreview = commandLine)
 
         _state.update {
@@ -156,7 +156,7 @@ class LiveOpenCodePluginManager(
 
         try {
             if (!runtime.isSetupComplete()) {
-                terminal.appendLine("Preparing OpenCode workspace…", TerminalLineKind.Info)
+                terminal.appendLine("Preparing Redcode workspace…", TerminalLineKind.Info)
                 val setupRes = runtime.ensureSetupAndStart()
                 if (setupRes.isFailure) {
                     val msg = setupRes.exceptionOrNull()?.message ?: "Workspace setup failed."
@@ -171,13 +171,13 @@ class LiveOpenCodePluginManager(
             val script = """
 set -euo pipefail
 command -v npm >/dev/null 2>&1 || { echo "Node.js/npm not found in workspace. Install Node/npm or repair runtime."; exit 1; }
-mkdir -p /root/.config/opencode /root/.config/opencode/plugins /root/.cache/opencode
-if [ ! -f /root/.config/opencode/package.json ]; then
-  echo '{"name":"opencode-plugins","private":true}' > /root/.config/opencode/package.json
+mkdir -p /root/.config/redcode /root/.config/redcode/plugins /root/.cache/redcode
+if [ ! -f /root/.config/redcode/package.json ]; then
+  echo '{"name":"redcode-plugins","private":true}' > /root/.config/redcode/package.json
 fi
-echo "[opencode] Installing into /root/.config/opencode ..."
-npm --prefix /root/.config/opencode install --save --no-audit --no-fund $joinedArgs
-echo "[opencode] Updating /root/.config/opencode/opencode.json plugins list ..."
+echo "[redcode] Installing into /root/.config/redcode ..."
+npm --prefix /root/.config/redcode install --save --no-audit --no-fund $joinedArgs
+echo "[redcode] Updating /root/.config/redcode/redcode.json plugins list ..."
 """.trimIndent()
 
             val res = runtime.runGuestShell(script) { line ->
@@ -194,16 +194,16 @@ echo "[opencode] Updating /root/.config/opencode/opencode.json plugins list ..."
             val rootDir = runtime.runtimeRootDirectory()
             if (rootDir != null) {
                 registerPluginsInConfig(rootDir, cleanNames)
-                terminal.appendLine("Registered ${cleanNames.joinToString(", ")} in ~/.config/opencode/opencode.json", TerminalLineKind.Info)
+                terminal.appendLine("Registered ${cleanNames.joinToString(", ")} in ~/.config/redcode/redcode.json", TerminalLineKind.Info)
             }
 
             runCatching {
                 openCodeClientProvider().reloadLocation(runtime.buildLocalServer())
-                terminal.appendLine("Reloaded OpenCode V2 server configuration.", TerminalLineKind.Info)
+                terminal.appendLine("Reloaded Redcode CLI configuration.", TerminalLineKind.Info)
             }
 
             refreshInternal()
-            val okMsg = if (isUpdate) "Plugin(s) updated in ~/.config/opencode" else "Plugin(s) installed in ~/.config/opencode"
+            val okMsg = if (isUpdate) "Plugin(s) updated in ~/.config/redcode" else "Plugin(s) installed in ~/.config/redcode"
             _state.update { it.copy(activePackage = null, statusMessage = okMsg, errorMessage = null) }
             terminal.completeTask(true, okMsg)
             Result.success(Unit)
@@ -226,7 +226,7 @@ echo "[opencode] Updating /root/.config/opencode/opencode.json plugins list ..."
         val cleanName = stripVersionTag(packageName)
         terminal.beginTask(
             title = "Removing $cleanName",
-            commandPreview = "npm --prefix ~/.config/opencode uninstall $cleanName",
+            commandPreview = "npm --prefix ~/.config/redcode uninstall $cleanName",
         )
         _state.update { it.copy(activePackage = cleanName, statusMessage = null, errorMessage = null) }
 
@@ -234,16 +234,16 @@ echo "[opencode] Updating /root/.config/opencode/opencode.json plugins list ..."
             val safeArg = cleanName.replace("'", "")
             val script = """
 set -euo pipefail
-if command -v npm >/dev/null 2>&1 && [ -d /root/.config/opencode/node_modules ]; then
-  npm --prefix /root/.config/opencode uninstall '$safeArg' || true
+if command -v npm >/dev/null 2>&1 && [ -d /root/.config/redcode/node_modules ]; then
+  npm --prefix /root/.config/redcode uninstall '$safeArg' || true
 fi
-echo "[opencode] Uninstalled $safeArg"
+echo "[redcode] Uninstalled $safeArg"
 """.trimIndent()
             val res = runtime.runGuestShell(script) { line -> terminal.appendLine(line) }
             val rootDir = runtime.runtimeRootDirectory()
             if (rootDir != null) {
                 unregisterPluginFromConfig(rootDir, cleanName)
-                terminal.appendLine("Removed $cleanName from ~/.config/opencode/opencode.json", TerminalLineKind.Info)
+                terminal.appendLine("Removed $cleanName from ~/.config/redcode/redcode.json", TerminalLineKind.Info)
             }
             runCatching { openCodeClientProvider().reloadLocation(runtime.buildLocalServer()) }
             refreshInternal()
@@ -381,10 +381,10 @@ echo "[opencode] Uninstalled $safeArg"
         if (rootDir == null || !rootDir.isDirectory) {
             return DiskPluginSnapshot(emptySet(), emptyMap())
         }
-        val configDir = File(rootDir, "root/.config/opencode")
+        val configDir = File(rootDir, "root/.config/redcode")
         val configured = LinkedHashSet<String>()
 
-        val cfgFile = listOf("opencode.json", "opencode.jsonc")
+        val cfgFile = listOf("redcode.json", "redcode.jsonc")
             .map { File(configDir, it) }
             .firstOrNull { it.isFile }
         if (cfgFile != null) {
@@ -444,8 +444,8 @@ echo "[opencode] Uninstalled $safeArg"
     }
 
     internal fun registerPluginsInConfig(rootDir: File, packageNames: List<String>) {
-        val configDir = File(rootDir, "root/.config/opencode").apply { mkdirs() }
-        val targetFile = File(configDir, "opencode.json")
+        val configDir = File(rootDir, "root/.config/redcode").apply { mkdirs() }
+        val targetFile = File(configDir, "redcode.json")
         val existingObj = readConfigObject(targetFile, configDir)
         val existingList = extractPluginEntries(existingObj).toMutableList()
         val existingNames = existingList.mapNotNull { entryPackageName(it) }.toMutableSet()
@@ -459,7 +459,6 @@ echo "[opencode] Uninstalled $safeArg"
         }
 
         val updated = buildJsonObject {
-            if ("\$schema" !in existingObj) put("\$schema", "https://opencode.ai/config.json")
             existingObj.forEach { (k, v) ->
                 if (k != "plugins" && k != "plugin") put(k, v)
             }
@@ -469,8 +468,8 @@ echo "[opencode] Uninstalled $safeArg"
     }
 
     internal fun unregisterPluginFromConfig(rootDir: File, packageName: String) {
-        val configDir = File(rootDir, "root/.config/opencode")
-        val targetFile = File(configDir, "opencode.json")
+        val configDir = File(rootDir, "root/.config/redcode")
+        val targetFile = File(configDir, "redcode.json")
         if (!targetFile.isFile) return
         val existingObj = readConfigObject(targetFile, configDir)
         val cleanTarget = stripVersionTag(packageName)
@@ -489,10 +488,10 @@ echo "[opencode] Uninstalled $safeArg"
         targetFile.writeText(json.encodeToString(JsonObject.serializer(), updated) + "\n")
     }
 
-    private fun readConfigObject(opencodeJson: File, configDir: File): JsonObject {
+    private fun readConfigObject(redcodeJson: File, configDir: File): JsonObject {
         val source = when {
-            opencodeJson.isFile -> opencodeJson
-            File(configDir, "opencode.jsonc").isFile -> File(configDir, "opencode.jsonc")
+            redcodeJson.isFile -> redcodeJson
+            File(configDir, "redcode.jsonc").isFile -> File(configDir, "redcode.jsonc")
             else -> null
         } ?: return JsonObject(emptyMap())
         return runCatching {

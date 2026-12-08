@@ -117,14 +117,14 @@
     <string name="settings_skills_create" translatable="false">New Skill</string>
     <string name="settings_skills_upload" translatable="false">Upload ZIP / MD</string>
     <string name="settings_skills_empty_title" translatable="false">No Custom Skills Yet</string>
-    <string name="settings_skills_empty_desc" translatable="false">Create reusable SKILL.md workflows or upload .zip skill packs synced cleanly with OpenCode V2.</string>
+    <string name="settings_skills_empty_desc" translatable="false">Create reusable SKILL.md workflows or upload .zip skill packs synced cleanly with Redcode CLI.</string>
     <string name="settings_skills_edit_title" translatable="false">Edit Skill</string>
     <string name="settings_skills_create_title" translatable="false">Create Skill</string>
     <string name="settings_skills_field_name" translatable="false">Skill Name</string>
     <string name="settings_skills_field_desc" translatable="false">When to use (description)</string>
     <string name="settings_skills_field_body" translatable="false">Markdown Instructions (SKILL.md)</string>
     <string name="settings_skills_delete_title" translatable="false">Delete %1$s?</string>
-    <string name="settings_skills_delete_message" translatable="false">Removes this skill folder from OpenCode skills directory.</string>
+    <string name="settings_skills_delete_message" translatable="false">Removes this skill folder from Redcode skills directory.</string>
 
     <!-- Unified Updates -->
     <string name="settings_updates_title" translatable="false">Check for Updates</string>
@@ -140,20 +140,20 @@
     <string name="settings_tools_retry" translatable="false">Retry</string>
     <string name="settings_tools_uninstall_title" translatable="false">Remove %1$s?</string>
     <string name="settings_tools_uninstall_message" translatable="false">Removes this tool package from your on-device workspace to free storage.</string>
-    <string name="settings_tools_footer_note" translatable="false">Tools are installed on demand with live terminal output into your on-device Linux workspace so OpenCode V2 agents can build React, Bun, Android, NDK, Python, Go, Rust, and C/C++ projects directly. Nothing extra is bundled inside the APK.</string>
+    <string name="settings_tools_footer_note" translatable="false">Tools are installed on demand with live terminal output into your on-device Linux workspace so Redcode agents can build React, Bun, Android, NDK, Python, Go, Rust, and C/C++ projects directly. Nothing extra is bundled inside the APK.</string>
 
-    <!-- OpenCode V2 Plugins -->
+    <!-- Redcode CLI Plugins -->
     <string name="settings_plugins_title" translatable="false">Plugins</string>
     <string name="settings_plugins_npm_header" translatable="false">Install via npm Command</string>
-    <string name="settings_plugins_npm_hint" translatable="false">Enter a package name or full npm/bun install command. Packages install into ~/.config/opencode and register automatically in opencode.json.</string>
+    <string name="settings_plugins_npm_hint" translatable="false">Enter a package name or full npm/bun install command. Packages install into ~/.config/redcode and register automatically in redcode.json.</string>
     <string name="settings_plugins_run_npm" translatable="false">Install in Live Terminal</string>
     <string name="settings_plugins_check_updates" translatable="false">Check Updates</string>
     <string name="settings_plugins_update" translatable="false">Update</string>
     <string name="settings_plugins_update_all" translatable="false">Update All</string>
-    <string name="settings_plugins_search_placeholder" translatable="false">Search 30+ OpenCode plugins</string>
+    <string name="settings_plugins_search_placeholder" translatable="false">Search 30+ Redcode plugins</string>
     <string name="settings_plugins_search_empty" translatable="false">No matching plugins</string>
     <string name="settings_plugins_custom_header" translatable="false">Custom Installed Plugins</string>
     <string name="settings_plugins_remove_title" translatable="false">Remove %1$s?</string>
-    <string name="settings_plugins_remove_message" translatable="false">Uninstalls this plugin from ~/.config/opencode and removes it from opencode.json.</string>
-    <string name="settings_plugins_footer_note" translatable="false">Plugins install directly to ~/.config/opencode and register in opencode.json (&quot;plugins&quot;) for OpenCode V2. Progress streams in the live terminal and updates status automatically.</string>
+    <string name="settings_plugins_remove_message" translatable="false">Uninstalls this plugin from ~/.config/redcode and removes it from redcode.json.</string>
+    <string name="settings_plugins_footer_note" translatable="false">Plugins install directly to ~/.config/redcode and register in redcode.json (&quot;plugins&quot;) for Redcode CLI. Progress streams in the live terminal and updates status automatically.</string>
 </resources>

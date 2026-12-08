@@ -69,15 +69,15 @@ class LiveOpenCodePluginManagerTests {
             override suspend fun ensureSetupAndStart() = Result.success(buildLocalServer())
             override suspend fun startServerIfReady() = Result.success(buildLocalServer())
             override suspend fun runGuestShell(script: String, onOutputLine: (String) -> Unit): Result<String> {
-                val cfgDir = File(rootfs, "root/.config/opencode").apply { mkdirs() }
-                if (script.contains("npm --prefix /root/.config/opencode install")) {
+                val cfgDir = File(rootfs, "root/.config/redcode").apply { mkdirs() }
+                if (script.contains("npm --prefix /root/.config/redcode install")) {
                     onOutputLine("added 5 packages in 2s")
                     File(cfgDir, "node_modules/oh-my-opencode").apply {
                         mkdirs()
                         File(this, "package.json").writeText("""{"name":"oh-my-opencode","version":"1.0.0"}""")
                     }
                     File(cfgDir, "package.json").writeText("""{"dependencies":{"oh-my-opencode":"^1.0.0"}}""")
-                } else if (script.contains("npm --prefix /root/.config/opencode uninstall")) {
+                } else if (script.contains("npm --prefix /root/.config/redcode uninstall")) {
                     onOutputLine("removed 5 packages")
                     File(cfgDir, "node_modules/oh-my-opencode").deleteRecursively()
                     File(cfgDir, "package.json").writeText("""{"dependencies":{}}""")
@@ -119,7 +119,7 @@ class LiveOpenCodePluginManagerTests {
             assertEquals(true, terminal.state.value.succeeded)
             assertTrue(terminal.state.value.lines.any { it.text.contains("added 5 packages") })
 
-            val cfgText = File(rootfs, "root/.config/opencode/opencode.json").readText()
+            val cfgText = File(rootfs, "root/.config/redcode/redcode.json").readText()
             assertTrue(cfgText.contains("\"plugins\""))
             assertTrue(cfgText.contains("\"oh-my-opencode\""))
 

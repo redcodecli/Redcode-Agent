@@ -35,7 +35,7 @@ data class PluginManagerState(
     val isRefreshing: Boolean = false,
     val isCheckingUpdates: Boolean = false,
     val activePackage: String? = null,
-    val configPathDisplay: String = "~/.config/opencode/opencode.json",
+    val configPathDisplay: String = "~/.config/redcode/redcode.json",
     val statusMessage: String? = null,
     val errorMessage: String? = null,
     val items: List<InstalledPluginItem> = OpenCodePluginCatalog.top30.map {

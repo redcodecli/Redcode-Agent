@@ -785,7 +785,7 @@ class LiveOpenCodeConfigManager(
         val preferredDoc = docEntries
             .sortedBy { doc ->
                 when {
-                    doc.path.endsWith("/opencode.jsonc") || doc.path.endsWith("/opencode.json") -> 1
+                    doc.path.endsWith("/redcode.jsonc") || doc.path.endsWith("/redcode.json") -> 1
                     else -> 0
                 }
             }
@@ -795,8 +795,8 @@ class LiveOpenCodeConfigManager(
 
         val targetServerPath = preferredDoc?.path ?: dirEntry?.path?.let { dir ->
             val trimmed = dir.trimEnd('/')
-            "$trimmed/opencode.json"
-        } ?: "/root/.config/opencode/opencode.json".takeIf { fallback ->
+            "$trimmed/redcode.json"
+        } ?: "/root/.config/redcode/redcode.json".takeIf { fallback ->
             bridge.resolveHostFile(server, fallback) != null
         }
         val hostFile = targetServerPath?.let { bridge.resolveHostFile(server, it) }
@@ -1368,7 +1368,7 @@ class LiveOpenCodeConfigManager(
     }
 
     private fun resolveSkillsRootDir(server: OpenCodeServer): File? =
-        hostBridgeProvider().resolveHostFile(server, "/root/.config/opencode/skills")
+        hostBridgeProvider().resolveHostFile(server, "/root/.config/redcode/skills")
 
     private fun mergeSkills(
         server: OpenCodeServer,

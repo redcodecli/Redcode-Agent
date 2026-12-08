@@ -123,32 +123,33 @@ class LiveLocalRuntimeClient(
         get() = File(runtimeRootDir, ".ubuntu-packages.ok")
 
     private val readyMarkerFile: File
-        get() = File(runtimeRootDir, ".opencode-runtime-v1.ready")
-
-    private val legacyReadyMarkerFile: File
         get() = File(runtimeRootDir, ".redcode-runtime-v1.ready")
 
-    private val upstreamOpenCodeMarkerFile: File
+    private val legacyReadyMarkerFile: File
+        get() = File(runtimeRootDir, ".opencode-runtime-v1.ready")
+
+    private val legacyUpstreamOpenCodeMarkerFile: File
         get() = File(runtimeRootDir, "usr/local/bin/.opencode-upstream-v1")
 
-    private val opencodeBinaryFile: File
-        get() = File(runtimeRootDir, "usr/local/bin/opencode")
-
-    private val legacyRedcodeBinaryFile: File
+    private val redcodeBinaryFile: File
         get() = File(runtimeRootDir, "usr/local/bin/redcode")
 
-    private fun resolvedCliBinary(root: File = runtimeRootDir): File =
-        File(root, "usr/local/bin/opencode").takeIf { it.exists() } ?: File(root, "usr/local/bin/redcode")
+    private val legacyOpenCodeBinaryFile: File
+        get() = File(runtimeRootDir, "usr/local/bin/opencode")
 
-    private fun ensureRealOpenCodeBinary(root: File = runtimeRootDir) {
-        val target = File(root, "usr/local/bin/opencode")
-        val legacy = File(root, "usr/local/bin/redcode")
-        val isSymlink = runCatching { java.nio.file.Files.isSymbolicLink(target.toPath()) }.getOrDefault(false)
-        if ((!target.exists() || isSymlink) && legacy.isFile && legacy.length() > 1_000_000L) {
-            runCatching {
-                if (target.exists() || isSymlink) target.delete()
-                legacy.copyTo(target, overwrite = true)
-            }
+    private fun resolvedCliBinary(root: File = runtimeRootDir): File =
+        File(root, "usr/local/bin/redcode")
+
+    private fun ensureRealRedcodeBinary(root: File = runtimeRootDir) {
+        val target = File(root, "usr/local/bin/redcode")
+        val legacyUpstream = File(root, "usr/local/bin/opencode")
+        val legacyMarker = File(root, "usr/local/bin/.opencode-upstream-v1")
+        if (legacyMarker.exists()) {
+            runCatching { legacyMarker.delete() }
+        }
+        val legacySymlink = runCatching { java.nio.file.Files.isSymbolicLink(legacyUpstream.toPath()) }.getOrDefault(false)
+        if (legacyUpstream.exists() || legacySymlink) {
+            runCatching { legacyUpstream.delete() }
         }
         markBinaryExecutable(target)
     }
@@ -160,7 +161,7 @@ class LiveLocalRuntimeClient(
     }
 
     private val pidFile: File
-        get() = File(runtimeRootDir, "tmp/opencode-server.pid")
+        get() = File(runtimeRootDir, "tmp/redcode-server.pid")
 
     override fun isSetupComplete(): Boolean {
         val state = readInstallState()
@@ -173,10 +174,9 @@ class LiveLocalRuntimeClient(
             resolvedCliBinary().exists() &&
             (readyMarkerFile.exists() || legacyReadyMarkerFile.exists() || RuntimeInstallStep.InstallOpenCode in readInstallState().completedSteps)
 
-    override fun isUpstreamOpenCodeInstalled(): Boolean =
-        opencodeBinaryFile.exists() &&
-            !runCatching { java.nio.file.Files.isSymbolicLink(opencodeBinaryFile.toPath()) }.getOrDefault(false) &&
-            upstreamOpenCodeMarkerFile.exists()
+    override fun isRedcodeCliInstalled(): Boolean =
+        redcodeBinaryFile.exists() &&
+            !legacyUpstreamOpenCodeMarkerFile.exists()
 
     override fun needsBundledUpgrade(): Boolean {
         if (!hasInstalledRuntimeOnDisk()) return false
@@ -279,13 +279,13 @@ class LiveLocalRuntimeClient(
         operationMutex.withLock {
             runCatching {
                 stopServerForUpgradeLocked()
-                val targetBin = opencodeBinaryFile
+                val targetBin = redcodeBinaryFile
                 targetBin.parentFile?.mkdirs()
                 val isSymlink = runCatching { java.nio.file.Files.isSymbolicLink(targetBin.toPath()) }.getOrDefault(false)
                 if (isSymlink) {
                     targetBin.delete()
                 }
-                val tmpBin = File(targetBin.parentFile, "opencode.new.${System.nanoTime()}")
+                val tmpBin = File(targetBin.parentFile, "redcode.new.${System.nanoTime()}")
                 stagedBinary.copyTo(tmpBin, overwrite = true)
                 markBinaryExecutable(tmpBin)
                 if (targetBin.exists() && !tmpBin.renameTo(targetBin)) {
@@ -293,9 +293,9 @@ class LiveLocalRuntimeClient(
                     tmpBin.delete()
                 }
                 markBinaryExecutable(targetBin)
-                runCatching { legacyRedcodeBinaryFile.delete() }
+                runCatching { legacyOpenCodeBinaryFile.delete() }
+                runCatching { legacyUpstreamOpenCodeMarkerFile.delete() }
                 val cleanTag = if (newVersion.startsWith("v") || newVersion.startsWith("V")) newVersion else "v$newVersion"
-                runCatching { upstreamOpenCodeMarkerFile.writeText("$cleanTag\n") }
                 sharedStore.reference(LocalRuntimeKeys.opencodeVersion).set(cleanTag)
                 sharedStore.flush()
                 updateInstallState { it.copy(opencodeVersion = cleanTag) }
@@ -722,11 +722,11 @@ class LiveLocalRuntimeClient(
         existingVersion: String,
     ): Result<OpenCodeServer> = runCatching {
         runCatching { pidFile.delete() }
-        ensureRealOpenCodeBinary()
+        ensureRealRedcodeBinary()
         val guestCmd = listOf(
             "/bin/sh",
             "-c",
-            "echo \$\$ > /tmp/opencode-server.pid && exec /usr/local/bin/opencode serve --hostname $LOCAL_SERVER_HOST --port $serverPort",
+            "echo \$\$ > /tmp/redcode-server.pid && exec /usr/local/bin/redcode serve --hostname $LOCAL_SERVER_HOST --port $serverPort",
         )
         val builder = ProcessBuilder(buildProotCommand(guestCmd))
         builder.redirectErrorStream(true)
@@ -885,7 +885,7 @@ class LiveLocalRuntimeClient(
                 throw IllegalStateException("Bundled runtime archive incomplete")
             }
 
-            ensureRealOpenCodeBinary(runtimeStagingDir)
+            ensureRealRedcodeBinary(runtimeStagingDir)
             File(runtimeStagingDir, ".rootfs-extracted.ok").writeText("ubuntu-24.04-arm64\n")
             File(runtimeStagingDir, ".ubuntu-packages.ok").writeText("packages-v1\n")
 
@@ -915,7 +915,7 @@ class LiveLocalRuntimeClient(
                 runtimeStagingDir.deleteRecursively()
                 throw IllegalStateException("Staged upgrade incomplete")
             }
-            ensureRealOpenCodeBinary(runtimeStagingDir)
+            ensureRealRedcodeBinary(runtimeStagingDir)
             replaceSystemDirsFromStaging(staging = runtimeStagingDir, target = runtimeRootDir)
             File(runtimeRootDir, ".rootfs-extracted.ok").writeText("ubuntu-24.04-arm64\n")
             runtimeStagingDir.deleteRecursively()
@@ -932,12 +932,12 @@ class LiveLocalRuntimeClient(
         }
 
         override suspend fun verifyOrInstallBundledOpenCode(): String {
-            ensureRealOpenCodeBinary()
-            if (!opencodeBinaryFile.exists()) {
-                throw IllegalStateException("OpenCode runtime binary missing")
+            ensureRealRedcodeBinary()
+            if (!redcodeBinaryFile.exists()) {
+                throw IllegalStateException("Redcode runtime binary missing")
             }
-            markBinaryExecutable(opencodeBinaryFile)
-            return BundledRuntimeSource.PINNED_OPENCODE_VERSION
+            markBinaryExecutable(redcodeBinaryFile)
+            return BundledRuntimeSource.PINNED_REDCODE_VERSION
         }
 
         override suspend fun configureCredentials() {
@@ -987,7 +987,7 @@ class LiveLocalRuntimeClient(
     private fun isRuntimeConfigIntact(): Boolean =
         File(runtimeRootDir, "tmp").isDirectory &&
             File(runtimeRootDir, "etc/resolv.conf").exists() &&
-            File(runtimeRootDir, "etc/apt/apt.conf.d/99opencode").exists() &&
+            File(runtimeRootDir, "etc/apt/apt.conf.d/99redcode").exists() &&
             File(runtimeRootDir, "opt/redcode-mcp/redcode_mcp_bridge.py").exists()
 
     private fun areCorePackageBinariesPresent(): Boolean =
@@ -1216,11 +1216,11 @@ class LiveLocalRuntimeClient(
         val dirs = listOf(
             "tmp",
             "root",
-            "root/.config/opencode",
-            "root/.config/opencode/skills",
-            "root/.config/opencode/plugins",
-            "root/.local/share/opencode",
-            "root/.cache/opencode",
+            "root/.config/redcode",
+            "root/.config/redcode/skills",
+            "root/.config/redcode/plugins",
+            "root/.local/share/redcode",
+            "root/.cache/redcode",
             "workspace",
             "dev/shm",
             "proc",
@@ -1233,7 +1233,7 @@ class LiveLocalRuntimeClient(
         for (rel in dirs) {
             File(runtimeRootDir, rel).mkdirs()
         }
-        migrateLegacyRedcodeConfig()
+        migrateLegacyOpenCodeConfigToRedcode()
         val tmpDir = File(runtimeRootDir, "tmp")
         runCatching { Os.chmod(tmpDir.absolutePath, 1023) }
 
@@ -1244,7 +1244,7 @@ class LiveLocalRuntimeClient(
             hosts.writeText("127.0.0.1 localhost\n::1 localhost\n")
         }
 
-        File(runtimeRootDir, "etc/apt/apt.conf.d/99opencode").writeText(
+        File(runtimeRootDir, "etc/apt/apt.conf.d/99redcode").writeText(
             """
             APT::Sandbox::User "root";
             Acquire::Retries "3";
@@ -1253,7 +1253,8 @@ class LiveLocalRuntimeClient(
             DPkg::Options { "--force-confdef"; "--force-confold"; };
             """.trimIndent() + "\n",
         )
-        val profileTools = File(runtimeRootDir, "etc/profile.d/opencode-tools.sh")
+        runCatching { File(runtimeRootDir, "etc/apt/apt.conf.d/99opencode").delete() }
+        val profileTools = File(runtimeRootDir, "etc/profile.d/redcode-tools.sh")
         profileTools.parentFile?.mkdirs()
         if (!profileTools.exists()) {
             profileTools.writeText(
@@ -1262,26 +1263,32 @@ class LiveLocalRuntimeClient(
         }
     }
 
-    /** Migrates any legacy `~/.config/redcode` config and skills into official OpenCode V2 paths (`~/.config/opencode`). */
-    private fun migrateLegacyRedcodeConfig() {
+    /** Migrates any prior `~/.config/opencode` config, skills, or plugins cleanly into `~/.config/redcode`. */
+    private fun migrateLegacyOpenCodeConfigToRedcode() {
         runCatching {
-            val legacyDir = File(runtimeRootDir, "root/.config/redcode")
+            val legacyDir = File(runtimeRootDir, "root/.config/opencode")
             if (!legacyDir.isDirectory) return@runCatching
-            val opencodeDir = File(runtimeRootDir, "root/.config/opencode").apply { mkdirs() }
-            val hasOpenCodeCfg = listOf("opencode.json", "opencode.jsonc").any { File(opencodeDir, it).exists() }
-            if (!hasOpenCodeCfg) {
-                val legacyCfg = listOf("redcode.json", "redcode.jsonc")
+            val redcodeDir = File(runtimeRootDir, "root/.config/redcode").apply { mkdirs() }
+            val hasRedcodeCfg = listOf("redcode.json", "redcode.jsonc").any { File(redcodeDir, it).exists() }
+            if (!hasRedcodeCfg) {
+                val legacyCfg = listOf("opencode.json", "opencode.jsonc")
                     .map { File(legacyDir, it) }
                     .firstOrNull { it.isFile }
-                legacyCfg?.copyTo(File(opencodeDir, "opencode.${legacyCfg.extension}"), overwrite = false)
+                legacyCfg?.copyTo(File(redcodeDir, "redcode.${legacyCfg.extension}"), overwrite = false)
             }
-            val legacySkills = File(legacyDir, "skills")
-            val opencodeSkills = File(opencodeDir, "skills").apply { mkdirs() }
-            legacySkills.listFiles()?.forEach { src ->
-                if (src.isDirectory) {
-                    val dst = File(opencodeSkills, src.name)
+            for (sub in listOf("skills", "plugins", "node_modules")) {
+                val legacySub = File(legacyDir, sub)
+                if (!legacySub.exists()) continue
+                val redcodeSub = File(redcodeDir, sub).apply { mkdirs() }
+                legacySub.listFiles()?.forEach { src ->
+                    val dst = File(redcodeSub, src.name)
                     if (!dst.exists()) src.copyRecursively(dst, overwrite = false)
                 }
+            }
+            for (pkgFile in listOf("package.json", "package-lock.json")) {
+                val src = File(legacyDir, pkgFile)
+                val dst = File(redcodeDir, pkgFile)
+                if (src.isFile && !dst.exists()) src.copyTo(dst, overwrite = false)
             }
         }
     }
@@ -1330,7 +1337,8 @@ class LiveLocalRuntimeClient(
         cmd += "XDG_CONFIG_HOME=/root/.config"
         cmd += "XDG_DATA_HOME=/root/.local/share"
         cmd += "XDG_CACHE_HOME=/root/.cache"
-        cmd += "BASH_ENV=/etc/profile.d/opencode-tools.sh"
+        cmd += "REDCODE_CONFIG_DIR=/root/.config/redcode"
+        cmd += "BASH_ENV=/etc/profile.d/redcode-tools.sh"
         cmd += buildGuestPathEnv()
         if (File(runtimeRootDir, "usr/lib/android-sdk").isDirectory) {
             cmd += "ANDROID_HOME=/usr/lib/android-sdk"
@@ -1384,6 +1392,8 @@ class LiveLocalRuntimeClient(
         env["PROOT_TMP_DIR"] = prootTmpDir.apply { mkdirs() }.absolutePath
         env["PROOT_NO_SECCOMP"] = "1"
         if (!password.isNullOrBlank()) {
+            env["REDCODE_SERVER_PASSWORD"] = password
+            env["REDCODE_PASSWORD"] = password
             env["OPENCODE_SERVER_PASSWORD"] = password
             env["OPENCODE_PASSWORD"] = password
         }

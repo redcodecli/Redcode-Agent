@@ -70,9 +70,10 @@ class LiveToolchainManagerTests {
             nativeLibDirOverride = libsDir,
         )
 
-        val cmd = client.buildProotCommand(listOf("/usr/local/bin/opencode", "serve"))
-        assertTrue(cmd.contains("BASH_ENV=/etc/profile.d/opencode-tools.sh"))
+        val cmd = client.buildProotCommand(listOf("/usr/local/bin/redcode", "serve"))
+        assertTrue(cmd.contains("BASH_ENV=/etc/profile.d/redcode-tools.sh"))
         assertTrue(cmd.contains("XDG_CONFIG_HOME=/root/.config"))
+        assertTrue(cmd.contains("REDCODE_CONFIG_DIR=/root/.config/redcode"))
         assertTrue(cmd.contains("ANDROID_HOME=/usr/lib/android-sdk"))
         assertTrue(cmd.contains("JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64"))
         val pathArg = cmd.first { it.startsWith("PATH=") }
@@ -103,15 +104,15 @@ class LiveToolchainManagerTests {
                 recordedScripts += script
                 if (script.contains("vite")) {
                     onOutputLine("added 42 packages in 3s")
-                    File(rootfs, "var/lib/opencode-tools").mkdirs()
-                    File(rootfs, "var/lib/opencode-tools/react-vite.installed").writeText("")
+                    File(rootfs, "var/lib/redcode-tools").mkdirs()
+                    File(rootfs, "var/lib/redcode-tools/react-vite.installed").writeText("")
                     File(rootfs, "usr/local/bin").mkdirs()
                     File(rootfs, "usr/local/bin/vite").writeText("#!/bin/sh\n")
                     File(rootfs, "usr/local/bin/tsc").writeText("#!/bin/sh\n")
                 }
                 if (script.contains("npm uninstall")) {
                     onOutputLine("removed 42 packages")
-                    File(rootfs, "var/lib/opencode-tools/react-vite.installed").delete()
+                    File(rootfs, "var/lib/redcode-tools/react-vite.installed").delete()
                     File(rootfs, "usr/local/bin/vite").delete()
                     File(rootfs, "usr/local/bin/tsc").delete()
                 }
@@ -148,8 +149,8 @@ class LiveToolchainManagerTests {
     @Test
     fun mergeAgentsMarksAllBuiltInAgentsEvenWithChatAndSubagents() = runTest {
         val runtimeRoot = tempFolder.newFolder("agents-builtin")
-        File(runtimeRoot, "root/.config/opencode").mkdirs()
-        File(runtimeRoot, "root/.config/opencode/opencode.json").writeText(
+        File(runtimeRoot, "root/.config/redcode").mkdirs()
+        File(runtimeRoot, "root/.config/redcode/redcode.json").writeText(
             """{"agents":{"my-helper":{"mode":"primary","description":"Custom helper"}}}""",
         )
         val server = OpenCodeServer(url = "http://127.0.0.1:4440", username = "opencode", password = "Redcode", name = "Redcode")
@@ -165,7 +166,7 @@ class LiveToolchainManagerTests {
             }
             this[OpenCodeClient] = OpenCodeClient.testValue.copy(
                 configDocuments = { _, _ ->
-                    listOf(OpenCodeConfigDocument(type = "document", path = "/root/.config/opencode/opencode.json"))
+                    listOf(OpenCodeConfigDocument(type = "document", path = "/root/.config/redcode/redcode.json"))
                 },
                 allAgents = { _, _ ->
                     listOf(

@@ -108,10 +108,10 @@ class LiveToolchainManager(
             val fullScript = buildString {
                 appendLine("set -euo pipefail")
                 appendLine("export DEBIAN_FRONTEND=noninteractive")
-                appendLine("mkdir -p /var/lib/opencode-tools /etc/profile.d")
+                appendLine("mkdir -p /var/lib/redcode-tools /etc/profile.d")
                 appendLine(recipe.installScript)
                 appendLine(PROFILE_SYNC_SCRIPT)
-                appendLine("touch /var/lib/opencode-tools/${toolId}.installed")
+                appendLine("touch /var/lib/redcode-tools/${toolId}.installed")
                 appendLine("echo 'Verification complete: ${descriptor.name} ready.'")
             }
 
@@ -137,7 +137,7 @@ class LiveToolchainManager(
                 it.copy(
                     activeToolId = null,
                     progressMessage = null,
-                    statusMessage = "${descriptor.name} installed and ready for OpenCode.",
+                    statusMessage = "${descriptor.name} installed and ready for Redcode agents.",
                     errorMessage = null,
                     items = refreshed,
                 )
@@ -273,8 +273,8 @@ class LiveToolchainManager(
 
     internal fun isToolInstalled(rootDir: File?, toolId: String): Boolean {
         if (rootDir == null || !rootDir.isDirectory) return false
-        val marker = File(rootDir, "var/lib/opencode-tools/${toolId}.installed")
-        val legacyMarker = File(rootDir, "var/lib/redcode-tools/${toolId}.installed")
+        val marker = File(rootDir, "var/lib/redcode-tools/${toolId}.installed")
+        val legacyMarker = File(rootDir, "var/lib/opencode-tools/${toolId}.installed")
         val recipe = RECIPES[toolId] ?: return (marker.exists() || legacyMarker.exists())
         val pathsExist = if (recipe.requireAllPaths) {
             recipe.detectPaths.all { File(rootDir, it).exists() }
@@ -301,7 +301,7 @@ class LiveToolchainManager(
 
     companion object {
         private const val PROFILE_SYNC_SCRIPT = """
-cat > /etc/profile.d/opencode-tools.sh <<'EOF'
+cat > /etc/profile.d/redcode-tools.sh <<'EOF'
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 for extra in "/root/.bun/bin" "/root/.deno/bin" "/root/.cargo/bin" "/root/go/bin" "/root/.local/bin"; do
   if [ -d "${'$'}extra" ]; then
@@ -319,7 +319,7 @@ elif [ -d "/usr/lib/jvm/java-17-openjdk-arm64" ]; then
   export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-arm64"
 fi
 EOF
-chmod 644 /etc/profile.d/opencode-tools.sh
+chmod 644 /etc/profile.d/redcode-tools.sh
 """
 
         private fun aptInstall(packages: String): String = """

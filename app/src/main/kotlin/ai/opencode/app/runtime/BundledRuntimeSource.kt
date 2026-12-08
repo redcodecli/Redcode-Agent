@@ -94,8 +94,8 @@ class BundledRuntimeSource(
         const val ASSET_PACK_NAME = "runtime_asset_pack"
         const val BUNDLED_ROOTFS_ASSET_PATH = "runtime/ubuntu-rootfs.tgz"
         const val BUNDLED_MANIFEST_ASSET_PATH = "runtime/runtime-manifest.json"
-        const val BUNDLED_RUNTIME_VERSION = "2026.12.05-ubuntu24.04.5-opencode-v2.4.5"
-        const val PINNED_OPENCODE_VERSION = "v2.4.5"
+        const val BUNDLED_RUNTIME_VERSION = "2026.12.08-ubuntu24.04.5-redcode-v2.4.17"
+        const val PINNED_OPENCODE_VERSION = "v2.4.17"
         const val PINNED_REDCODE_VERSION = PINNED_OPENCODE_VERSION
     }
 }
