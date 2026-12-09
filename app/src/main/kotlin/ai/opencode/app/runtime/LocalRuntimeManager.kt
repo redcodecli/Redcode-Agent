@@ -586,7 +586,7 @@ class LiveLocalRuntimeClient(
      * app version bundles a newer runtime, without ever deleting or overwriting user data in
      * `ubuntu-rootfs/root/`.
      */
-    internal fun upgradeSystemFilesLocked(stepExecutor: SetupStepExecutor = defaultSetupStepExecutor()) {
+    internal suspend fun upgradeSystemFilesLocked(stepExecutor: SetupStepExecutor = defaultSetupStepExecutor()) {
         runCatching {
             AppLog.app.info { "Upgrading bundled system files to ${BundledRuntimeSource.BUNDLED_RUNTIME_VERSION}" }
             stopServerForUpgradeLocked()
